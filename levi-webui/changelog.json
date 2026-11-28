@@ -1,6 +1,11 @@
 [
   {
     "date": "2026-11-28",
+    "title": "Fixed: a retried reply could degenerate the same way twice",
+    "body": "When a reply degenerates (runs on with no sentence breaks, or repeats itself) and gets retried, that retry now also runs with reasoning turned off -- matching how Jabber's other retry gates already behave. Before this, the retry kept the exact same reasoning mode that produced the broken reply in the first place, so on rare occasions it degenerated again and burned the one retry, showing you a 'stopped' notice instead of a clean answer. Found and fixed from a real conversation today."
+  },
+  {
+    "date": "2026-11-28",
     "title": "Catches and retries a degenerating reply before you see it",
     "body": "When a reply runs on with no sentence breaks for too long, repeats the same chunk of text, or its internal reasoning degenerates the same way, Jabber now detects it and automatically retries the answer once -- covers both regular and streaming replies -- instead of shipping broken or repetitive text."
   },

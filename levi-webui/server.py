@@ -1418,7 +1418,7 @@ def _project_instructions(conv: dict, ns: str) -> str | None:
 
 
 def _merge_search_ledger(conv: dict, tool_calls_made: list) -> list:
-    """Real fix, 2026-11-23 (a real user report, live incident -- council round): a
+    """Real fix, 2026-11-23 (Frank, live incident -- council round): a
     broad meg_files_search sweep repeatedly hit MAX_TOOL_ROUNDS, and
     "continue" from the user started a fresh turn with NO memory of
     which area/pattern pairs were already tried (fable, council round --
@@ -2507,7 +2507,7 @@ def _ollama_ready_messages(messages: list) -> list:
     right before each call -- the real stored conv/history_messages list
     is never mutated, only the outgoing request shape.
 
-    Real bug fixed 2026-10-19 (Leviathan sweep, grace's conversation):
+    Real bug fixed 2026-10-19 (Leviathan sweep, irene's conversation):
     a flaky frontend paste can persist an images entry with real mime
     metadata but an EMPTY data string -- {"mime": "image/png", "data":
     ""} -- confirmed live on disk, the image-paste path from the
@@ -3074,7 +3074,7 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
                 # identifier the model states but that never appeared
                 # in this turn's real sage_* tool output used to only
                 # get a footnote AFTER being shown to the user (real
-                # incident: evan's session invented table names
+                # incident: grace's session invented table names
                 # "GLJobHdr"/"PMJob" that were never in any
                 # sage_list_tables output). Reject the round instead --
                 # the content is discarded, never shown -- and force a
@@ -3125,7 +3125,7 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
                         _log_round_event("nonstream", model, ns, _round, "identity_mismatch_retry")
                         continue
 
-                    # Real incident, 2026-11-19 (devin, live, 'image gen'
+                    # Real incident, 2026-11-19 (ddwight, live, 'image gen'
                     # conversation): the model wrote a /library/ download
                     # link in its own reply that no real tool call this
                     # turn ever returned -- clicking it hit the real
@@ -3713,7 +3713,7 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
             # broken answer as final -- this was the ONE gate that
             # didn't, so a real degenerate hit here forced the user to
             # manually type "try again" themselves (confirmed real,
-            # evan's image-edit session hit this exact gap three
+            # grace's image-edit session hit this exact gap three
             # times in one sitting). Bounded to one retry, same shape
             # as every sibling gate -- the trimmed/notice text already
             # shown above stays on the wire (can't un-send it), this
@@ -3721,11 +3721,22 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
             if not degenerate_retried and _round < MAX_TOOL_ROUNDS - 1:
                 _log_round_event("stream", model, ns, _round, "content_cap_pattern_retry")
                 degenerate_retried = True
+                # Real incident, 2026-11-28 (Devin, emotional/open-ended
+                # long-form conversation): this retry used to leave
+                # think_on untouched, unlike its empty-round/think-cap
+                # siblings just above -- so a degenerate CONTENT hit got
+                # retried with the exact same reasoning mode that just
+                # produced it, and degenerated the same way again,
+                # burning the one retry and falling to the trim-and-
+                # notice fallback. Disable thinking on this retry too,
+                # same convention as the sibling gates.
+                think_on = False
                 messages.append({"role": "assistant", "content": round_content})
                 retraction = (
                     "\n\n\u26a0\ufe0f Let me try that again, cleanly:\n\n"
                 )
                 yield {"type": "content_delta", "text": retraction}
+                yield {"type": "thinking_delta", "text": "\n[retrying without reasoning]\n"}
                 messages.append({"role": "system", "content": (
                     "Your last answer degenerated into repetitive or "
                     "incoherent text -- already shown to the user as broken, "
@@ -3889,7 +3900,7 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
                     continue
 
                 # Streaming sibling of the non-streaming fabricated-link
-                # gate (2026-11-19) -- same real incident (devin's
+                # gate (2026-11-19) -- same real incident (ddwight's
                 # 'image gen' conversation): the model wrote a /library/
                 # URL in its own reply that no real tool call this turn
                 # returned. Deterministic check, safe as a real retry
@@ -4400,7 +4411,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # reliably carry "email" (see cf_access_auth.py's own
             # verify()), never a guaranteed human display name claim, so
             # the name is DERIVED from the email's local-part (e.g.
-            # "frank" -> "Frank") -- not pretty, but real and
+            # "henry" -> "Efeilbach") -- not pretty, but real and
             # user-specific, which a hardcoded "Devin" never was for
             # anyone else. "local" (auth-disabled single-user dev mode)
             # gets a plain "You" rather than a fabricated name.
