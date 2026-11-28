@@ -65,6 +65,19 @@ import tools
 UI_READER = "webui-file-browser"
 
 HTML_PATH = Path(__file__).parent / "index.html"
+# Added 2026-11-28 (Devin: in-app library file preview instead of a
+# forced download) -- 2 vendored client-side libraries (SheetJS for
+# .xlsx parsing, highlight.js for code coloring), both pure JS/CSS, no
+# network calls of their own, Apache-2.0/BSD-3 licensed, kept exactly
+# as downloaded (attribution header intact). Served via a hardcoded
+# EXACT-filename allowlist, never a generic static-directory route --
+# no path-traversal surface, only these 3 specific files are reachable.
+VENDOR_DIR = Path(__file__).parent / "vendor"
+VENDOR_FILES = {
+    "/vendor/xlsx.full.min.js": ("xlsx.full.min.js", "application/javascript"),
+    "/vendor/highlight.min.js": ("highlight.min.js", "application/javascript"),
+    "/vendor/highlight-dark.min.css": ("highlight-dark.min.css", "text/css"),
+}
 CONV_DIR = Path(__file__).parent / "conversations"
 # PROJ_DIR: one JSON per project (2026-08-09, Devin: "projects and multiple
 # convos within projects, point Beacon to a user's local folders"). A
@@ -4464,6 +4477,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif self.path in VENDOR_FILES:
+            # Same auth gate as every other asset here (self._authenticate()
+            # already ran above) -- EXACT path match against a hardcoded
+            # 3-entry table, never a filename taken from the request.
+            vname, vmime = VENDOR_FILES[self.path]
+            body = (VENDOR_DIR / vname).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", vmime)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.end_headers()
+            self.wfile.write(body)
         elif self.path == "/api/models":
             # Org instance: model allowlist locked to the council-ruled
             # pilot driver (2026-09-14, bard+gilfoyle+grok unanimous) --
@@ -4671,12 +4696,36 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json(404, {"error": "not found"})
                 return
             raw = resolved.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+            # Added 2026-11-28 (Devin: in-app preview instead of a
+            # forced download) -- an explicit SAFE-MIME ALLOWLIST, not
+            # a prefix check: image/svg+xml also starts with "image/"
+            # but can carry an embedded <script>, so it must NEVER get
+            # inline treatment here even though it's visually an image.
+            # Only these exact, non-executable mime types are safe to
+            # hand the browser directly with Content-Disposition:
+            # inline -- everything else (docx/pptx/xlsx/code/text/svg/
+            # html/unknown) keeps the original forced-download behavior
+            # unconditionally; the preview modal fetches those bytes
+            # itself and renders them as escaped text or parsed data,
+            # never via a raw browser-trusted src/iframe.
+            _ext = Path(filename).suffix.lower()
+            _mime = tools._LIBRARY_MIME_BY_EXT.get(_ext, "application/octet-stream")
+            _INLINE_SAFE_MIMES = {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"}
+            if _mime in _INLINE_SAFE_MIMES:
+                self.send_response(200)
+                self.send_header("Content-Type", _mime)
+                self.send_header("Content-Disposition", f'inline; filename="{filename}"')
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
         else:
             self.send_response(404)
             self.end_headers()

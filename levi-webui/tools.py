@@ -1445,6 +1445,28 @@ _LIBRARY_MIME_BY_EXT = {
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".pdf": "application/pdf",
+    # Added 2026-11-28 (Devin: in-app preview instead of a forced
+    # download) -- these are LISTING/preview-routing values only, used
+    # by list_library()'s mime field and the frontend's renderer
+    # dispatch. They do NOT make the raw /library/ GET route serve
+    # these inline -- that route only ever flips to inline+real-mime
+    # for image/* and application/pdf specifically (see its own
+    # comment), everything else still forces attachment+octet-stream
+    # at the byte-serving layer regardless of what's listed here, so
+    # an uploaded .html/.svg can never execute script just by being
+    # opened directly -- the preview modal fetches these as text and
+    # inserts them as escaped textContent, never a raw iframe src.
+    ".csv": "text/csv", ".tsv": "text/tab-separated-values",
+    ".py": "text/x-python", ".js": "text/javascript", ".ts": "text/typescript",
+    ".jsx": "text/javascript", ".tsx": "text/typescript",
+    ".css": "text/css", ".html": "text/html", ".htm": "text/html",
+    ".json": "application/json", ".md": "text/markdown", ".txt": "text/plain",
+    ".sh": "text/x-sh", ".bash": "text/x-sh", ".yaml": "text/yaml", ".yml": "text/yaml",
+    ".sql": "application/sql", ".xml": "application/xml", ".svg": "image/svg+xml",
+    ".c": "text/x-c", ".cpp": "text/x-c++", ".h": "text/x-c", ".hpp": "text/x-c++",
+    ".go": "text/x-go", ".rs": "text/x-rust", ".java": "text/x-java",
+    ".rb": "text/x-ruby", ".php": "text/x-php", ".ps1": "text/x-powershell",
+    ".ini": "text/plain", ".toml": "text/plain", ".log": "text/plain",
 }
 
 

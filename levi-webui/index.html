@@ -420,6 +420,89 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
   width:100%; background: var(--bg-3); border:1px solid var(--line); border-radius:6px;
   padding:5px 7px; font-size:.76rem; color: var(--ink);
 }
+/* Library file preview (2026-11-28, Devin: "build a files preview for
+   things in our library instead of going straight to a download link",
+   Grok-style reference screenshots) -- full-screen overlay, thumbnail
+   strip on the left (scrollable), rendered content centered, a small
+   download/delete/close toolbar at the bottom, matching the dark
+   reference screens rather than this app's own light-theme-capable
+   card style (the reference is dark regardless of active theme, same
+   call as a photo lightbox -- content, not chrome). */
+.lib-preview-overlay{
+  display:none; position:fixed; inset:0; z-index:500; background:rgba(8,8,8,.94);
+}
+.lib-preview-overlay.open{ display:flex; }
+.lib-preview-stripe{
+  width:92px; flex:none; overflow-y:auto; padding:14px 10px; display:flex; flex-direction:column; gap:8px;
+  scrollbar-width:thin;
+}
+.lib-preview-thumb{
+  width:72px; height:72px; border-radius:8px; overflow:hidden; cursor:pointer; flex:none;
+  border:2px solid transparent; background:#1c1c1c; display:flex; align-items:center; justify-content:center;
+  position:relative;
+}
+.lib-preview-thumb img{ width:100%; height:100%; object-fit:cover; }
+.lib-preview-thumb.active{ border-color:#e9ecec; }
+.lib-preview-thumb .lpt-icon{ font-size:1.5rem; opacity:.75; }
+.lib-preview-thumb .lpt-ext{
+  position:absolute; bottom:2px; left:2px; right:2px; font-size:.52rem; text-align:center;
+  color:#cfcfcf; background:rgba(0,0,0,.55); border-radius:3px; padding:1px 0; text-transform:uppercase;
+}
+.lib-preview-main{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  position:relative; min-width:0; padding:30px;
+}
+.lib-preview-navbtn{
+  position:absolute; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:50%;
+  background:rgba(255,255,255,.08); border:none; color:#e9ecec; font-size:1.1rem; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; z-index:2;
+}
+.lib-preview-navbtn:hover{ background:rgba(255,255,255,.18); }
+.lib-preview-navbtn.prev{ left:14px; } .lib-preview-navbtn.next{ right:14px; }
+.lib-preview-navbtn[disabled]{ opacity:.25; cursor:default; pointer-events:none; }
+.lib-preview-content{
+  max-width:min(1100px, 80vw); max-height:72vh; display:flex; align-items:center; justify-content:center;
+}
+.lib-preview-content img{ max-width:min(1100px, 80vw); max-height:72vh; border-radius:6px; object-fit:contain; }
+.lib-preview-content iframe.lib-preview-pdf{ width:min(1000px, 78vw); height:72vh; border:none; border-radius:6px; background:#fff; }
+.lib-preview-caption{ margin-top:14px; color:#c7c7c7; font-size:.85rem; text-align:center; }
+.lib-preview-toolbar{
+  position:absolute; bottom:18px; left:50%; transform:translateX(-50%); display:flex; gap:10px;
+  background:rgba(255,255,255,.07); padding:7px; border-radius:10px; z-index:3;
+}
+.lib-preview-toolbar button{
+  width:34px; height:34px; border-radius:8px; border:none; background:transparent; color:#d8d8d8;
+  cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1rem;
+}
+.lib-preview-toolbar button:hover{ background:rgba(255,255,255,.12); }
+.lib-preview-toolbar button.danger{ color:#e06b5e; }
+/* Spreadsheet render (SheetJS-parsed, client-side only -- never a raw
+   iframe of the uploaded file, see server.py's own comment on why). */
+.lib-preview-sheet{ max-height:72vh; max-width:min(1200px, 84vw); display:flex; flex-direction:column; background:#161616; border-radius:8px; overflow:hidden; }
+.lib-preview-sheet-grid{ overflow:auto; }
+.lib-preview-sheet-grid table{ border-collapse:collapse; font-size:.78rem; color:#d8d8d8; }
+.lib-preview-sheet-grid td, .lib-preview-sheet-grid th{
+  border:1px solid #2c2c2c; padding:5px 10px; white-space:nowrap; min-width:70px;
+}
+.lib-preview-sheet-grid th{ background:#1f1f1f; color:#9a9a9a; font-weight:500; position:sticky; top:0; }
+.lib-preview-sheet-grid th.lps-rownum{ position:sticky; left:0; z-index:1; min-width:36px; text-align:center; }
+.lib-preview-sheet-tabs{ display:flex; gap:6px; padding:10px 14px; background:#1a1a1a; flex-wrap:wrap; }
+.lib-preview-sheet-tab{
+  padding:5px 14px; border-radius:16px; font-size:.76rem; background:#2a2a2a; color:#bbb; cursor:pointer; border:none;
+}
+.lib-preview-sheet-tab.active{ background:#e9ecec; color:#111; font-weight:600; }
+/* Code/text render (fetched as text, inserted as textContent only --
+   never innerHTML -- so an uploaded file's own literal content can
+   never execute, even inside this preview). */
+.lib-preview-code{
+  max-height:72vh; max-width:min(1100px, 84vw); overflow:auto; background:#0d1117; border-radius:8px;
+  padding:16px 20px; text-align:left;
+}
+.lib-preview-code pre{ margin:0; }
+.lib-preview-code code.hljs{ background:none; padding:0; font-size:.8rem; line-height:1.55; }
+.lib-preview-nopreview{ color:#aaa; text-align:center; font-size:.9rem; }
+.lib-preview-nopreview .lpn-icon{ font-size:3rem; display:block; margin-bottom:10px; }
+.lib-preview-loading{ color:#999; font-size:.85rem; }
 .conv-group-label{ font-size:.65rem; text-transform:uppercase; letter-spacing:.05em; color: var(--ink-faint); margin: 12px 6px 5px; }
 .conv{ padding:.42rem .6rem; border-radius:6px; font-size:.82rem; color: var(--ink-soft); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   display:flex; align-items:center; justify-content:space-between; gap:6px; }
@@ -1341,6 +1424,7 @@ sup.cite a:hover{text-decoration:underline;}
 sup.cite a{padding:4px 3px;}
 }
 </style>
+<link rel="stylesheet" href="/vendor/highlight-dark.min.css">
 </head>
 <body data-theme="slate-dark">
 <script>
@@ -1581,6 +1665,26 @@ sup.cite a{padding:4px 3px;}
   <div class="library-grid" id="libraryGrid"></div>
 </div>
 
+<!-- Library file preview overlay (2026-11-28) -- see its CSS comment above. -->
+<div class="lib-preview-overlay" id="libPreviewOverlay" onclick="if(event.target===this) closeLibraryPreview()">
+  <div class="lib-preview-stripe" id="libPreviewStripe"></div>
+  <div class="lib-preview-main">
+    <button class="lib-preview-navbtn prev" id="libPreviewPrevBtn" onclick="libraryPreviewNav(-1)">&#10094;</button>
+    <div id="libPreviewContentWrap">
+      <div class="lib-preview-content" id="libPreviewContent"></div>
+      <div class="lib-preview-caption" id="libPreviewCaption"></div>
+    </div>
+    <button class="lib-preview-navbtn next" id="libPreviewNextBtn" onclick="libraryPreviewNav(1)">&#10095;</button>
+    <div class="lib-preview-toolbar">
+      <button title="Download" onclick="libraryPreviewDownload()">&#8595;</button>
+      <button title="Delete" class="danger" onclick="libraryPreviewDelete()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg></button>
+      <button title="Close" onclick="closeLibraryPreview()">&#10005;</button>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor/xlsx.full.min.js"></script>
+<script src="/vendor/highlight.min.js"></script>
 <script>
 const messagesEl = document.getElementById('messages');
 const inputBox = document.getElementById('inputBox');
@@ -3080,6 +3184,13 @@ function hideHero() {
 
 // ===== Library view (2026-11-19) ============================================
 let allLibraryItems = [];
+// The exact filtered+sorted array last rendered into the grid, same
+// order/index the (it,i) pairs in libMediaCard used -- the preview
+// modal's prev/next nav walks THIS array, not allLibraryItems raw, so
+// it always matches whatever's actually on screen (search/sort/filter
+// included). 2026-11-28.
+let currentLibraryMediaList = [];
+let libPreviewIndex = -1;
 function showLibrary() {
   hideProjectPage();
   document.getElementById('chatDropZone').style.display = 'none';
@@ -3147,7 +3258,7 @@ function libMediaCard(it, i) {
     ? `<img src="${it.url}" loading="lazy" alt="">`
     : `<span class="lc-noimg">📄</span>`;
   return `<div class="library-card">
-    <div class="lc-thumb" onclick="window.open('${it.url}','_blank')">${thumb}</div>
+    <div class="lc-thumb" onclick="openLibraryPreview(${i})">${thumb}</div>
     <div class="lc-menubtn" onclick="event.stopPropagation();toggleLibCtxMenu(${i})">⋮</div>
     <div class="library-ctxmenu" id="libCtx${i}" style="display:none">
       <div class="lc-item" onclick="event.stopPropagation();downloadLibItem('${it.url}')">Download</div>
@@ -3205,6 +3316,7 @@ function renderLibraryGrid() {
   if (sortBy === 'name') {
     media = [...media].sort((a, b) => cmpName(a, b, 'filename'));
     files = [...files].sort((a, b) => cmpName(a, b, 'name'));
+    currentLibraryMediaList = media;
     const cards = [...media.map((it, i) => libMediaCard(it, i)), ...files.map(libFileCard)];
     if (showPending) cards.unshift(libPendingCard());
     grid.innerHTML = `<div class="library-section"><div class="library-sectiongrid">${cards.join('')}</div></div>`;
@@ -3217,6 +3329,7 @@ function renderLibraryGrid() {
   // instead of one flat grid.
   const dateCmp = (a, b) => ((a.created_at || 0) - (b.created_at || 0)) * (sortOrder === 'asc' ? 1 : -1);
   media = [...media].sort(dateCmp);
+  currentLibraryMediaList = media;
   const groups = new Map();
   media.forEach((it, i) => {
     const b = dateBucket(it.created_at);
@@ -3262,6 +3375,203 @@ async function deleteLibItem(token) {
 function toggleLibraryFilter() {
   const p = document.getElementById('libraryFilterPanel');
   p.style.display = p.style.display === 'block' ? 'none' : 'block';
+}
+
+// ===== Library file preview (2026-11-28) ====================================
+// Grok-style in-app preview instead of a forced download. Dispatches by
+// file extension into one of 4 renderers: image (native <img>), PDF
+// (native <iframe>, browsers sandbox this themselves), spreadsheet
+// (SheetJS-parsed into a real table, multi-sheet tab pills), code/text
+// (fetched as text, highlight.js-colored, inserted as textContent --
+// never innerHTML, so a file's own literal content can never execute).
+// Anything else falls back to a "no preview" state with just Download.
+const LIB_PREVIEW_CODE_EXTS = {
+  py:'python', js:'javascript', jsx:'javascript', ts:'typescript', tsx:'typescript',
+  css:'css', html:'xml', htm:'xml', xml:'xml', json:'json', md:'markdown',
+  sh:'bash', bash:'bash', ps1:'powershell', yaml:'yaml', yml:'yaml', sql:'sql',
+  c:'c', h:'c', cpp:'cpp', hpp:'cpp', go:'go', rs:'rust', java:'java',
+  rb:'ruby', php:'php', ini:'ini', toml:'ini', txt:'plaintext', log:'plaintext',
+};
+const LIB_PREVIEW_SHEET_EXTS = { xlsx:1, csv:1, tsv:1 };
+// Inline SVGs, not emoji -- a real headless-browser test run showed
+// the 🗑️/📄/⚠️ glyphs render as empty "tofu" boxes without a color-
+// emoji font installed; SVG paths render identically everywhere.
+const LIB_ICON_FILE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+const LIB_ICON_WARN = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+
+function libPreviewExt(filename) {
+  const m = /\.([a-z0-9]+)$/i.exec(filename || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+function openLibraryPreview(i) {
+  if (!currentLibraryMediaList.length) return;
+  libPreviewIndex = i;
+  document.getElementById('libPreviewOverlay').classList.add('open');
+  document.addEventListener('keydown', libPreviewKeyHandler);
+  renderLibraryPreviewStripe();
+  renderLibraryPreviewCurrent();
+}
+function closeLibraryPreview() {
+  document.getElementById('libPreviewOverlay').classList.remove('open');
+  document.getElementById('libPreviewContent').innerHTML = '';
+  document.removeEventListener('keydown', libPreviewKeyHandler);
+}
+function libPreviewKeyHandler(e) {
+  if (e.key === 'Escape') closeLibraryPreview();
+  else if (e.key === 'ArrowLeft') libraryPreviewNav(-1);
+  else if (e.key === 'ArrowRight') libraryPreviewNav(1);
+}
+function libraryPreviewNav(delta) {
+  const next = libPreviewIndex + delta;
+  if (next < 0 || next >= currentLibraryMediaList.length) return;
+  libPreviewIndex = next;
+  renderLibraryPreviewStripe();
+  renderLibraryPreviewCurrent();
+}
+function renderLibraryPreviewStripe() {
+  const stripe = document.getElementById('libPreviewStripe');
+  stripe.innerHTML = currentLibraryMediaList.map((it, i) => {
+    const ext = libPreviewExt(it.filename);
+    const isImg = it.mime.startsWith('image/') && it.mime !== 'image/svg+xml';
+    const inner = isImg ? `<img src="${it.url}" loading="lazy" alt="">` : `<span class="lpt-icon">${LIB_ICON_FILE}</span><span class="lpt-ext">${ext}</span>`;
+    return `<div class="lib-preview-thumb${i === libPreviewIndex ? ' active' : ''}" onclick="libraryPreviewJump(${i})">${inner}</div>`;
+  }).join('');
+  const activeEl = stripe.children[libPreviewIndex];
+  if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+}
+function libraryPreviewJump(i) {
+  libPreviewIndex = i;
+  renderLibraryPreviewStripe();
+  renderLibraryPreviewCurrent();
+}
+function renderLibraryPreviewCurrent() {
+  const it = currentLibraryMediaList[libPreviewIndex];
+  document.getElementById('libPreviewPrevBtn').disabled = libPreviewIndex <= 0;
+  document.getElementById('libPreviewNextBtn').disabled = libPreviewIndex >= currentLibraryMediaList.length - 1;
+  document.getElementById('libPreviewCaption').textContent =
+    `${it.filename} · ${libPreviewIndex + 1} / ${currentLibraryMediaList.length}`;
+  const box = document.getElementById('libPreviewContent');
+  box.innerHTML = '<div class="lib-preview-loading">Loading…</div>';
+  const ext = libPreviewExt(it.filename);
+  const isImg = it.mime.startsWith('image/') && it.mime !== 'image/svg+xml';
+  if (isImg) {
+    box.innerHTML = `<img src="${it.url}" alt="${it.filename}">`;
+  } else if (it.mime === 'application/pdf') {
+    box.innerHTML = `<iframe class="lib-preview-pdf" src="${it.url}"></iframe>`;
+  } else if (LIB_PREVIEW_SHEET_EXTS[ext]) {
+    renderLibPreviewSheet(it, box);
+  } else if (LIB_PREVIEW_CODE_EXTS[ext]) {
+    renderLibPreviewCode(it, ext, box);
+  } else {
+    box.innerHTML = `<div class="lib-preview-nopreview"><span class="lpn-icon">${LIB_ICON_FILE}</span>No preview for this file type.<br>Use Download to view it.</div>`;
+  }
+}
+async function renderLibPreviewCode(it, ext, box) {
+  let text;
+  try {
+    const resp = await fetch(it.url);
+    if (!resp.ok) throw new Error('fetch failed');
+    text = await resp.text();
+  } catch (e) {
+    box.innerHTML = `<div class="lib-preview-nopreview"><span class="lpn-icon">${LIB_ICON_WARN}</span>Could not load this file.</div>`;
+    return;
+  }
+  if (libPreviewIndex !== currentLibraryMediaList.indexOf(it)) return; // nav'd away mid-fetch
+  const pre = document.createElement('pre');
+  const code = document.createElement('code');
+  code.className = 'language-' + (LIB_PREVIEW_CODE_EXTS[ext] || 'plaintext');
+  code.textContent = text; // textContent only -- never innerHTML, see module comment
+  pre.appendChild(code);
+  const wrap = document.createElement('div');
+  wrap.className = 'lib-preview-code';
+  wrap.appendChild(pre);
+  box.innerHTML = '';
+  box.appendChild(wrap);
+  if (window.hljs) hljs.highlightElement(code);
+}
+async function renderLibPreviewSheet(it, box) {
+  let buf;
+  try {
+    const resp = await fetch(it.url);
+    if (!resp.ok) throw new Error('fetch failed');
+    buf = await resp.arrayBuffer();
+  } catch (e) {
+    box.innerHTML = `<div class="lib-preview-nopreview"><span class="lpn-icon">${LIB_ICON_WARN}</span>Could not load this file.</div>`;
+    return;
+  }
+  if (!window.XLSX) {
+    box.innerHTML = `<div class="lib-preview-nopreview"><span class="lpn-icon">${LIB_ICON_WARN}</span>Spreadsheet preview unavailable.</div>`;
+    return;
+  }
+  let wb;
+  try {
+    wb = XLSX.read(buf, { type: 'array' });
+  } catch (e) {
+    box.innerHTML = `<div class="lib-preview-nopreview"><span class="lpn-icon">${LIB_ICON_WARN}</span>Could not parse this spreadsheet.</div>`;
+    return;
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'lib-preview-sheet';
+  const gridDiv = document.createElement('div');
+  gridDiv.className = 'lib-preview-sheet-grid';
+  wrap.appendChild(gridDiv);
+  function showSheet(name) {
+    const ws = wb.Sheets[name];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: true, defval: '' });
+    const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 1);
+    const colLetter = n => { let s = ''; n++; while (n > 0) { n--; s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26); } return s; };
+    let html = '<table><thead><tr><th class="lps-rownum"></th>';
+    for (let c = 0; c < maxCols; c++) html += `<th>${colLetter(c)}</th>`;
+    html += '</tr></thead><tbody>';
+    rows.forEach((row, ri) => {
+      html += `<tr><th class="lps-rownum">${ri + 1}</th>`;
+      for (let c = 0; c < maxCols; c++) {
+        const v = row[c];
+        html += `<td>${v === undefined || v === null ? '' : String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</td>`;
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    gridDiv.innerHTML = html;
+  }
+  if (wb.SheetNames.length > 1) {
+    const tabs = document.createElement('div');
+    tabs.className = 'lib-preview-sheet-tabs';
+    wb.SheetNames.forEach((name, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'lib-preview-sheet-tab' + (i === 0 ? ' active' : '');
+      btn.textContent = name;
+      btn.onclick = () => {
+        tabs.querySelectorAll('.lib-preview-sheet-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        showSheet(name);
+      };
+      tabs.appendChild(btn);
+    });
+    wrap.appendChild(tabs);
+  }
+  showSheet(wb.SheetNames[0]);
+  box.innerHTML = '';
+  box.appendChild(wrap);
+}
+function libraryPreviewDownload() {
+  const it = currentLibraryMediaList[libPreviewIndex];
+  if (it) downloadLibItem(it.url);
+}
+async function libraryPreviewDelete() {
+  const it = currentLibraryMediaList[libPreviewIndex];
+  if (!it) return;
+  if (!confirm('Delete this item? This cannot be undone.')) return;
+  try {
+    const resp = await fetch('/api/library/' + encodeURIComponent(it.token), { method: 'DELETE' });
+    if (!resp.ok) { alert('Could not delete -- Beacon unreachable or item already gone.'); return; }
+  } catch (e) { alert('Could not delete -- Beacon unreachable?'); return; }
+  await loadLibrary(); // rebuilds currentLibraryMediaList
+  if (!currentLibraryMediaList.length) { closeLibraryPreview(); return; }
+  if (libPreviewIndex >= currentLibraryMediaList.length) libPreviewIndex = currentLibraryMediaList.length - 1;
+  renderLibraryPreviewStripe();
+  renderLibraryPreviewCurrent();
 }
 function updateLibSortOrderOptions() {
   // Real content for the filter panel (2026-11-19) -- it rendered as

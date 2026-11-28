@@ -1,6 +1,11 @@
 [
   {
     "date": "2026-11-28",
+    "title": "Preview files in your library instead of just downloading them",
+    "body": "Click anything in your library and it now opens right there -- images, PDFs, spreadsheets (as a real interactive-looking grid with sheet tabs), and code/text files (with color syntax highlighting), with a scrollable thumbnail strip and arrow keys to flip through everything else in your library. Anything else still shows a clean \"no preview, download to view\" state instead of forcing a download."
+  },
+  {
+    "date": "2026-11-28",
     "title": "No more false alarms on answers that were already fine",
     "body": "If a reply gets trimmed for running on too long, but what's left already reads as a complete, properly-finished answer, Jabber now just ships it -- no \"that answer degenerated\" notice, no retry. Checked against real saved conversations: this was true 19 times out of 24 real past cases. The notice still shows, honestly, on the other 5 where the reply really was cut off mid-thought."
   },
