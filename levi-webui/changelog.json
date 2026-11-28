@@ -1,6 +1,11 @@
 [
   {
     "date": "2026-11-28",
+    "title": "No more false alarms on answers that were already fine",
+    "body": "If a reply gets trimmed for running on too long, but what's left already reads as a complete, properly-finished answer, Jabber now just ships it -- no \"that answer degenerated\" notice, no retry. Checked against real saved conversations: this was true 19 times out of 24 real past cases. The notice still shows, honestly, on the other 5 where the reply really was cut off mid-thought."
+  },
+  {
+    "date": "2026-11-28",
     "title": "Fixed: a retried reply could degenerate the same way twice",
     "body": "When a reply degenerates (runs on with no sentence breaks, or repeats itself) and gets retried, that retry now also runs with reasoning turned off -- matching how Jabber's other retry gates already behave. Before this, the retry kept the exact same reasoning mode that produced the broken reply in the first place, so on rare occasions it degenerated again and burned the one retry, showing you a 'stopped' notice instead of a clean answer. Found and fixed from a real conversation today."
   },

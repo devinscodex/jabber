@@ -2972,7 +2972,7 @@ def verify_image_links(content: str, tool_calls_made: list) -> str:
 
 
 def fabricated_image_links(content: str, ns: str) -> list:
-    """Real incident, 2026-11-19 (devin's own 'image gen' conversation,
+    """Real incident, 2026-11-19 (ddwight's own 'image gen' conversation,
     found live): the model wrote a /library/ URL in its OWN reply text
     that was never returned by any real tool call this turn --
     a fabricated markdown link, immediately followed in the SAME

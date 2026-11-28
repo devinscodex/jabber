@@ -3074,7 +3074,7 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
                 # identifier the model states but that never appeared
                 # in this turn's real sage_* tool output used to only
                 # get a footnote AFTER being shown to the user (real
-                # incident: grace's session invented table names
+                # incident: evan's session invented table names
                 # "GLJobHdr"/"PMJob" that were never in any
                 # sage_list_tables output). Reject the round instead --
                 # the content is discarded, never shown -- and force a
@@ -3200,7 +3200,14 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
             # round gate above; trim-and-notice only if retry also fails.
             content_bad = _runaway_cut(final_content) is not None or _looks_repeating(final_content)
             think_bad = think_text and _thinking_degenerate(think_text)
-            if (content_bad or think_bad) and not degenerate_retried and _round < MAX_TOOL_ROUNDS - 1:
+            content_trimmed = _trim_runaway(final_content) if content_bad else None
+            # Real incident, 2026-11-28 (Devin, live -- streaming sibling
+            # of this same fix): a trim that already reads as a complete,
+            # coherent answer doesn't need a retry OR the scary notice --
+            # don't burn a round budget re-asking a question that's
+            # already been answered well.
+            content_clean_trim = content_bad and _trim_looks_complete(content_trimmed)
+            if ((content_bad and not content_clean_trim) or think_bad) and not degenerate_retried and _round < MAX_TOOL_ROUNDS - 1:
                 print(f"[content-cap] model={model} round={_round} ns={ns} -- "
                       f"non-streaming degenerate reply, retrying once "
                       f"(content_bad={content_bad} think_bad={think_bad})")
@@ -3214,8 +3221,12 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
                 )})
                 continue
             if content_bad:
-                final_content = _trim_runaway(final_content) + _RUNAWAY_NOTICE
-                _log_round_event("nonstream", model, ns, _round, "degenerate_final_trim")
+                if content_clean_trim:
+                    final_content = content_trimmed
+                    _log_round_event("nonstream", model, ns, _round, "degenerate_final_trim_clean")
+                else:
+                    final_content = content_trimmed + _RUNAWAY_NOTICE
+                    _log_round_event("nonstream", model, ns, _round, "degenerate_final_trim")
             if think_bad:
                 think_text = None
             if not content_bad and not think_bad:
@@ -3290,10 +3301,17 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
     # no round budget left to retry into, so trim-only (no continue).
     _cap_think = final_message.get("thinking") or None
     if _runaway_cut(cap_content) is not None or _looks_repeating(cap_content):
-        print(f"[content-cap] model={model} ns={ns} -- "
-              f"non-streaming degenerate reply at the final cap-hit call, no retry budget left")
-        _log_round_event("nonstream", model, ns, MAX_TOOL_ROUNDS, "cap_hit_degenerate")
-        cap_content = _trim_runaway(cap_content) + _RUNAWAY_NOTICE
+        _cap_trimmed = _trim_runaway(cap_content)
+        if _trim_looks_complete(_cap_trimmed):
+            print(f"[content-cap] model={model} ns={ns} -- "
+                  f"non-streaming cap-hit trim already reads as complete, shipping it clean")
+            _log_round_event("nonstream", model, ns, MAX_TOOL_ROUNDS, "cap_hit_degenerate_clean")
+            cap_content = _cap_trimmed
+        else:
+            print(f"[content-cap] model={model} ns={ns} -- "
+                  f"non-streaming degenerate reply at the final cap-hit call, no retry budget left")
+            _log_round_event("nonstream", model, ns, MAX_TOOL_ROUNDS, "cap_hit_degenerate")
+            cap_content = _cap_trimmed + _RUNAWAY_NOTICE
     else:
         _log_round_event("nonstream", model, ns, MAX_TOOL_ROUNDS, "cap_hit_final")
     if _cap_think and _thinking_degenerate(_cap_think):
@@ -3329,6 +3347,41 @@ def _looks_repeating(text: str) -> bool:
     if len(text) < 1200:
         return False
     return text[-4000:].count(text[-200:]) >= 3
+
+
+_CLEAN_SENTENCE_END_RE = re.compile(r"[.!?\u3002\uff01\uff1f][\"'\u201d\u2019)\]]*\s*$")
+MIN_CLEAN_TRIM_LEN = 80
+
+
+def _trim_looks_complete(trimmed: str) -> bool:
+    """True when a degenerate-triggered trim still reads as a genuine,
+    complete answer on its own -- ends on real sentence-final
+    punctuation (not a dangling ':'/';'/'|'/bare newline, which are
+    mid-thought breaks, not finished ones), long enough to be substance
+    rather than a fragment, and re-checked for repetition on the
+    TRIMMED text itself (not just whichever detector originally
+    tripped) since _trim_runaway's _last_break fallback can leave a
+    repeated chunk's own closing period intact without actually
+    removing the repeat. When true, the degenerate notice is pure noise
+    on an already-good answer.
+
+    Real incident, 2026-11-28 (Devin, live): a 3-paragraph answer that
+    fully, coherently addressed the user's question got a "that answer
+    degenerated" notice tacked on anyway -- the check that ran was "did
+    ANY bad text exist somewhere this round", not "is what's actually
+    being shown to the user incomplete". _ContentGate (2026-11-04) was
+    already built to never show the bad tail live; this closes the
+    other half -- don't scare the user about content they never saw
+    and don't need a retry for, when what they DID get already stands
+    on its own."""
+    t = trimmed.rstrip()
+    if len(t) < MIN_CLEAN_TRIM_LEN:
+        return False
+    if not _CLEAN_SENTENCE_END_RE.search(t):
+        return False
+    if _looks_repeating(t):
+        return False
+    return True
 
 
 _CAPABILITY_NEGATION_RE = re.compile(
@@ -3700,51 +3753,72 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
             yield {"type": "thinking_reset", "text": _THINK_RESET_NOTICE}
 
         if content_capped == "pattern":
+            trimmed = gate.trip()
             print(f"[content-cap] model={model} round={_round} ns={ns} -- "
                   f"stopped a degenerate reply (content_len={len(gate.text)} shown={gate.sent})")
             _log_round_event("stream", model, ns, _round, "content_cap_pattern")
             round_tool_calls = None
-            round_content = gate.trip() + _RUNAWAY_NOTICE
-            yield {"type": "content_delta", "text": _RUNAWAY_NOTICE}
-            # Fix (2026-11-27, R4 council instrumentation + parity-test
-            # finding): every OTHER streaming retry gate (sage error,
-            # unverified Sage identifier, identity mismatch, fake link)
-            # already retracts-and-retries once instead of leaving a
-            # broken answer as final -- this was the ONE gate that
-            # didn't, so a real degenerate hit here forced the user to
-            # manually type "try again" themselves (confirmed real,
-            # grace's image-edit session hit this exact gap three
-            # times in one sitting). Bounded to one retry, same shape
-            # as every sibling gate -- the trimmed/notice text already
-            # shown above stays on the wire (can't un-send it), this
-            # just stops it from also being the FINAL answer.
-            if not degenerate_retried and _round < MAX_TOOL_ROUNDS - 1:
-                _log_round_event("stream", model, ns, _round, "content_cap_pattern_retry")
-                degenerate_retried = True
-                # Real incident, 2026-11-28 (Devin, emotional/open-ended
-                # long-form conversation): this retry used to leave
-                # think_on untouched, unlike its empty-round/think-cap
-                # siblings just above -- so a degenerate CONTENT hit got
-                # retried with the exact same reasoning mode that just
-                # produced it, and degenerated the same way again,
-                # burning the one retry and falling to the trim-and-
-                # notice fallback. Disable thinking on this retry too,
-                # same convention as the sibling gates.
-                think_on = False
-                messages.append({"role": "assistant", "content": round_content})
-                retraction = (
-                    "\n\n\u26a0\ufe0f Let me try that again, cleanly:\n\n"
-                )
-                yield {"type": "content_delta", "text": retraction}
-                yield {"type": "thinking_delta", "text": "\n[retrying without reasoning]\n"}
-                messages.append({"role": "system", "content": (
-                    "Your last answer degenerated into repetitive or "
-                    "incoherent text -- already shown to the user as broken, "
-                    "with a notice. Answer the ORIGINAL question again now, "
-                    "cleanly and concisely, using only real information "
-                    "already confirmed in this conversation."
-                )})
-                continue
+            if _trim_looks_complete(trimmed):
+                # Real incident, 2026-11-28 (Devin, live): the kept
+                # (pre-trip) content was already a full, coherent,
+                # properly-punctuated answer -- _ContentGate (2026-11-04)
+                # never shows the bad tail live in the first place, so
+                # when what's left on its own reads as complete, tacking
+                # on "that answer degenerated" + a retry is pure noise
+                # on an answer the user already has. Flush whatever of
+                # the trimmed text the gate was still holding back (it
+                # releases a sentence at a time, so a few trailing clean
+                # chars can be unsent yet), no notice, no retry -- same
+                # path as an ordinary clean round from here on.
+                print(f"[content-cap] model={model} round={_round} ns={ns} -- "
+                      f"trim already reads as a complete answer, shipping it clean "
+                      f"(no notice, no retry)")
+                _log_round_event("stream", model, ns, _round, "content_cap_pattern_clean")
+                if len(trimmed) > gate.sent:
+                    yield {"type": "content_delta", "text": trimmed[gate.sent:]}
+                round_content = trimmed
+            else:
+                round_content = trimmed + _RUNAWAY_NOTICE
+                yield {"type": "content_delta", "text": _RUNAWAY_NOTICE}
+                # Fix (2026-11-27, R4 council instrumentation + parity-test
+                # finding): every OTHER streaming retry gate (sage error,
+                # unverified Sage identifier, identity mismatch, fake link)
+                # already retracts-and-retries once instead of leaving a
+                # broken answer as final -- this was the ONE gate that
+                # didn't, so a real degenerate hit here forced the user to
+                # manually type "try again" themselves (confirmed real,
+                # evan's image-edit session hit this exact gap three
+                # times in one sitting). Bounded to one retry, same shape
+                # as every sibling gate -- the trimmed/notice text already
+                # shown above stays on the wire (can't un-send it), this
+                # just stops it from also being the FINAL answer.
+                if not degenerate_retried and _round < MAX_TOOL_ROUNDS - 1:
+                    _log_round_event("stream", model, ns, _round, "content_cap_pattern_retry")
+                    degenerate_retried = True
+                    # Real incident, 2026-11-28 (Devin, emotional/open-ended
+                    # long-form conversation): this retry used to leave
+                    # think_on untouched, unlike its empty-round/think-cap
+                    # siblings just above -- so a degenerate CONTENT hit got
+                    # retried with the exact same reasoning mode that just
+                    # produced it, and degenerated the same way again,
+                    # burning the one retry and falling to the trim-and-
+                    # notice fallback. Disable thinking on this retry too,
+                    # same convention as the sibling gates.
+                    think_on = False
+                    messages.append({"role": "assistant", "content": round_content})
+                    retraction = (
+                        "\n\n\u26a0\ufe0f Let me try that again, cleanly:\n\n"
+                    )
+                    yield {"type": "content_delta", "text": retraction}
+                    yield {"type": "thinking_delta", "text": "\n[retrying without reasoning]\n"}
+                    messages.append({"role": "system", "content": (
+                        "Your last answer degenerated into repetitive or "
+                        "incoherent text -- already shown to the user as broken, "
+                        "with a notice. Answer the ORIGINAL question again now, "
+                        "cleanly and concisely, using only real information "
+                        "already confirmed in this conversation."
+                    )})
+                    continue
         elif content_capped == "cap":
             # 2026-11-04, council round 3 -- Devin: "full, honest answers,"
             # don't treat a merely-long clean reply like a degenerate one.
@@ -4059,11 +4133,22 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
             yield {"type": "thinking_reset", "text": _THINK_RESET_NOTICE}
 
         if content_capped == "pattern":
+            trimmed = gate.trip()
             print(f"[content-cap] model={model} wrap-up ns={ns} -- "
                   f"stopped a degenerate reply (content_len={len(gate.text)} shown={gate.sent})")
             _log_round_event("stream", model, ns, MAX_TOOL_ROUNDS, "wrapup_content_cap_pattern")
-            round_content = gate.trip() + _RUNAWAY_NOTICE
-            yield {"type": "content_delta", "text": _RUNAWAY_NOTICE}
+            if _trim_looks_complete(trimmed):
+                # Same fix as the main loop's content_cap_pattern branch
+                # above -- a complete-reading trim doesn't need the
+                # scary notice, no retry budget left to spend here
+                # anyway.
+                _log_round_event("stream", model, ns, MAX_TOOL_ROUNDS, "wrapup_content_cap_pattern_clean")
+                if len(trimmed) > gate.sent:
+                    yield {"type": "content_delta", "text": trimmed[gate.sent:]}
+                round_content = trimmed
+            else:
+                round_content = trimmed + _RUNAWAY_NOTICE
+                yield {"type": "content_delta", "text": _RUNAWAY_NOTICE}
         elif content_capped == "cap":
             print(f"[content-cap] model={model} wrap-up ns={ns} -- "
                   f"hit the length cap with a clean reply, kept it (content_len={len(gate.text)})")
