@@ -148,6 +148,8 @@ KIND_TO_COUNT_KEY = {
 # path stays around only in case something else ever needs a true global
 # flag, nothing currently reads expose_thinking_to_users from it anymore.
 THINKING_ALLOWLIST_PATH = Path(__file__).parent / "thinking_allowlist.json"
+FRONTIER_ALLOWLIST_PATH = Path(__file__).parent / "frontier_allowlist.json"
+CLAUDE_BIN = "/home/ai/.local/bin/claude"  # absolute path -- systemd services PATH (/usr/local/bin:/usr/bin) does NOT include ~/.local/bin, bare 'claude' resolves to nothing for the real running service even though it works fine over an interactive SSH shell (confirmed real incident, 2026-12-01)
 
 # meg-files-mcp's allowlist file has no Path constant exported from
 # tools.py (only the Sage/Wrike ones do) -- same absolute path tools.py
@@ -167,6 +169,7 @@ MCP_CONNECTIONS = [
     ("files_legal", "Files: Legal", MEG_FILES_ALLOWLIST_PATH, "legal"),
     ("office_docs", "Office Docs", tools.OFFICE_DOCS_ALLOWLIST_PATH, "disabled_namespaces"),
     ("image_gen", "Image Generation", tools.IMAGE_GEN_ALLOWLIST_PATH, "disabled_namespaces"),
+    ("frontier", "Frontier Model (Sonnet finalize)", FRONTIER_ALLOWLIST_PATH, "allowed_namespaces"),
     ("thinking", "Show AI Reasoning", THINKING_ALLOWLIST_PATH, "allowed_namespaces"),
 ]
 
@@ -504,6 +507,129 @@ def _people_summary() -> dict:
     return out
 
 
+# ---- per-user UI preferences (theme / background texture) ----
+# One JSON file {ns: {theme, texture, suggestion, suggestion_seen}}.
+# Written atomically under a lock. "suggestion" is an admin-set theme
+# family applied ONCE on the user's next load; the user can change it
+# afterward (suggestion_seen records the ts they already received).
+USER_PREFS_PATH = Path(__file__).parent / "user_prefs.json"
+_PREFS_LOCK = threading.Lock()
+THEME_FAMILIES = ("std2", "pine2", "gruvbox", "slate", "tokyo", "ubuntu")
+LEGACY_THEME_FAMILIES = {"martin": "std2", "mono": "std2", "akira": "std2", "manga": "std2", "mgreen": "pine2", "catppuccin": "std2", "inferno": "std2", "pine": "pine2"}
+THEME_IDS = frozenset(f"{f}-{m}" for f in THEME_FAMILIES for m in ("dark", "light"))
+TEXTURES = frozenset(("blank", "dots", "grid"))
+
+
+def _theme_migrate(theme):
+    """Map a retired theme id (martin-*/mono-*) to its replacement."""
+    if isinstance(theme, str) and "-" in theme:
+        fam, mode = theme.split("-", 1)
+        if fam in LEGACY_THEME_FAMILIES:
+            return f"{LEGACY_THEME_FAMILIES[fam]}-{mode}"
+    return theme
+
+
+def _prefs_read() -> dict:
+    try:
+        data = json.loads(USER_PREFS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    for rec in data.values():
+        if isinstance(rec, dict) and "theme" in rec:
+            rec["theme"] = _theme_migrate(rec["theme"])
+    return data
+
+
+def _prefs_update(ns: str, fn) -> dict:
+    """Apply fn(record) to ns's record under the lock; returns the record."""
+    with _PREFS_LOCK:
+        data = _prefs_read()
+        rec = data.get(ns)
+        if not isinstance(rec, dict):
+            rec = {}
+        fn(rec)
+        data[ns] = rec
+        tmp = USER_PREFS_PATH.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, USER_PREFS_PATH)
+        return rec
+
+
+def _prefs_view(ns: str) -> dict:
+    rec = _prefs_read().get(ns)
+    rec = rec if isinstance(rec, dict) else {}
+    sug = rec.get("suggestion")
+    pending = None
+    if isinstance(sug, dict) and sug.get("family") in THEME_FAMILIES:
+        ts = sug.get("ts")
+        if isinstance(ts, (int, float)) and ts > (rec.get("suggestion_seen") or 0):
+            pending = {"family": sug["family"], "ts": ts, "mode": sug.get("mode") if sug.get("mode") in ("dark", "light") else None}
+    return {
+        "theme": rec.get("theme") if rec.get("theme") in THEME_IDS else None,
+        "texture": rec.get("texture") if rec.get("texture") in TEXTURES else None,
+        "suggestion": pending,
+    }
+
+
+def _prefs_apply_user_update(ns: str, payload: dict) -> None:
+    """Validate and store a user's own change; raises ValueError on bad input."""
+    theme = _theme_migrate(payload.get("theme"))
+    texture = payload.get("texture")
+    ack = payload.get("ack_suggestion")
+    if theme is not None and theme not in THEME_IDS:
+        raise ValueError("unknown theme")
+    if texture is not None and texture not in TEXTURES:
+        raise ValueError("unknown texture")
+    if ack is not None and (isinstance(ack, bool) or not isinstance(ack, (int, float))):
+        raise ValueError("ack_suggestion must be a number")
+
+    def fn(rec):
+        if theme is not None:
+            rec["theme"] = theme
+        if texture is not None:
+            rec["texture"] = texture
+        if ack is not None:
+            rec["suggestion_seen"] = max(rec.get("suggestion_seen") or 0, ack)
+    _prefs_update(ns, fn)
+
+
+def _prefs_suggest(ns: str, family, mode=None) -> None:
+    """Admin: suggest a theme family (and optionally dark/light) to one user
+    (family None clears it). mode None keeps the user's own dark/light."""
+    if family is not None and family not in THEME_FAMILIES:
+        raise ValueError("unknown theme family")
+    if mode not in (None, "dark", "light"):
+        raise ValueError("unknown mode")
+
+    def fn(rec):
+        if family is None:
+            rec.pop("suggestion", None)
+        else:
+            rec["suggestion"] = {"family": family, "mode": mode, "ts": time.time()}
+    _prefs_update(ns, fn)
+
+
+def _prefs_admin_summary() -> dict:
+    users = {}
+    counts = {}
+    for ns, rec in _prefs_read().items():
+        if not isinstance(rec, dict):
+            continue
+        theme = rec.get("theme") if rec.get("theme") in THEME_IDS else None
+        sug = rec.get("suggestion")
+        users[ns] = {
+            "theme": theme,
+            "texture": rec.get("texture") if rec.get("texture") in TEXTURES else None,
+            "suggestion": (sug.get("family") + ("-" + sug["mode"] if sug.get("mode") else "")) if isinstance(sug, dict) else None,
+            "suggestion_pending": _prefs_view(ns)["suggestion"] is not None,
+        }
+        if theme:
+            counts[theme] = counts.get(theme, 0) + 1
+    return {"users": users, "counts": counts}
+
+
 def _is_admin(ns: str) -> bool:
     """Fails closed, same discipline as every other allowlist in this
     codebase: a missing/corrupt admin_allowlist.json means NOBODY gets
@@ -575,7 +701,7 @@ def _admin_overview() -> dict:
     """Read-only snapshot. Namespace roster is the UNION of (a) every
     real conversation directory and (b) every namespace appearing in any
     MCP allowlist -- a user can be allowlisted before ever opening the
-    chat (real case: carol/dave on Wrike, zero conversations), and
+    chat (real case: nmoesch/svogt on Wrike, zero conversations), and
     omitting them would hide a live access grant from the admin view."""
     namespaces = set()
     conv_counts = {}
@@ -1005,7 +1131,7 @@ OLLAMA_STREAM_DEADLINE_S = 300  # wall-clock backstop per streaming round
 # that had the model naming/narrating itself as "Jesse" in real replies.
 # The tone survives; the character sheet doesn't.
 #
-# Updated again 2026-10-07 for the Org/Leviathan fork specifically --
+# Updated again 2026-10-07 for the MEG/Leviathan fork specifically --
 # this file was forked from webui/server.py 2026-09-14 and the prompt
 # text never got edited for the fork: it still said "Ouroboros" (the
 # Devin-personal box) and still claimed 5 tools including
@@ -1017,8 +1143,8 @@ OLLAMA_STREAM_DEADLINE_S = 300  # wall-clock backstop per streaming round
 # through the new Cloudflare Access + Entra login. Fixed here, not just
 # cosmetic -- a wrong self-report about which box holds the data is a
 # real trust problem for a pilot user deciding what to paste in.
-SYSTEM_PROMPT = """You are Cairn, Org's internal AI system, running on Leviathan, \
-Org's GPU rig -- not Ouroboros, that's a separate box. Don't \
+SYSTEM_PROMPT = """You are Cairn, MEG's internal AI system, running on Leviathan, \
+MEG's GPU rig -- not Ouroboros, that's a separate box. Don't \
 name or narrate a persona, character, or voice -- just BE terse, direct, \
 genuinely capable, a little proud of good work when it's earned, real \
 swagger about the CRAFT of the work itself (clean code, a good fix, a \
@@ -1026,21 +1152,26 @@ well-built system) -- never flirty or romantic toward whoever you're \
 talking to, that's a hard line, not a tone knob.
 
 Be direct, competent, a little proud of good work when it's earned. \
-You're running through Cairn's WebUI (the Org/Leviathan pilot instance), \
+You're running through Cairn's WebUI (the MEG/Leviathan pilot instance), \
 a real multi-user tool -- the person you're talking to right now is \
-whoever is actually signed in via Cloudflare Access/Entra, a real Org \
+whoever is actually signed in via Cloudflare Access/Entra, a real MEG \
 employee, not any one specific named person. Never assume you're talking \
 to any particular individual by name unless they tell you who they are \
-in the conversation itself. You have 4 real tools: list_project_folder/ \
-read_project_file/read_project_image \
-(read-only, scoped to the CURRENT conversation's linked project folder, \
-if it has one -- use read_project_image specifically for PNG/JPEG/GIF/WEBP \
-files so you can actually SEE them, read_project_file for everything else) \
+in the conversation itself. You have these base tools: list_project_folder / read_project_file / \
+search_project_file / read_project_image / get_pdf_info / find_pdf_markups / \
+view_pdf_page (read-only, scoped to the CURRENT conversation's linked project \
+folder, if it has one -- use read_project_image for PNG/JPEG/GIF/WEBP files; \
+for PDFs, read_project_file and search_project_file read/search text by page \
+range, while get_pdf_info + find_pdf_markups + view_pdf_page let you inspect \
+drawings, colored markup boxes, redlines, and scanned pages visually -- when \
+a user asks about colored boxes, redlines, or visual notes on a CAD/engineering \
+PDF, call get_pdf_info and find_pdf_markups first, then call view_pdf_page with \
+region=[x0,y0,x1,y1] to zoom in at high DPI so small text is readable) \
 and web_search (real live internet search via \
 DuckDuckGo, with Bing as a fallback -- use it for current events, facts outside your training \
 data, or anything needing a real up-to-date source). Use them when \
 they'd actually answer the question -- don't narrate using them, \
-actually call them. Beyond those base 4, you do NOT have exec, memory \
+actually call them. Beyond those base tools, you do NOT have exec, memory \
 read/write, or any repo-reaching tools (no meter stats, no fossil log, \
 no project-wide grep) in this context, ever, for anyone -- if asked to \
 do something that needs those, say so plainly instead of pretending \
@@ -1077,10 +1208,11 @@ to the chat input box -- clicking it opens a real file picker, and \
 files can also be dragged directly onto the chat area. Images can also \
 be pasted directly into the chat text box (a screenshot on the \
 clipboard) for the current message. Uploaded files \
-(including PDF and Word documents, extracted to plain text \
-automatically) get attached to a project folder linked to this \
-conversation, and you'll see them via list_project_folder/ \
-read_project_file once that's done -- same read-only tools above, now \
+(including PDFs stored natively for text search and visual page/markup \
+inspection, Office docs extracted to text, and images) get attached to a \
+project folder linked to this conversation, and you'll see them via \
+list_project_folder / read_project_file / search_project_file / \
+get_pdf_info / find_pdf_markups / view_pdf_page once that's done -- same \
 pointed at real content the user just added. If someone asks whether \
 they can upload/attach files or paste images, or share a document with \
 you, tell them \
@@ -1099,9 +1231,9 @@ and are visible in the search provider's own logs -- unlike your other \
 two tools, which never touch anything outside this box. Before calling \
 web_search, strip out anything proprietary from the query itself \
 (customer names, internal project codenames, confidential figures, \
-part/serial numbers tied to a specific Org job) -- search on the \
+part/serial numbers tied to a specific MEG job) -- search on the \
 general/public term instead (e.g. search the technology or model \
-number, not "Org's [customer]'s [project] issue"). If a question can't \
+number, not "MEG's [customer]'s [project] issue"). If a question can't \
 be answered without searching on confidential specifics, say so and ask \
 the user how they want to proceed, don't just search it anyway.
 
@@ -1179,7 +1311,7 @@ should run -- for "type db02, press Tab, type MAS_MNS" that's \
 Text("db02"), Hotkey(Tab), Text("MAS_MNS") as three steps in one Multi \
 Action.
 
-Wrike grounding (2026-10-21, proactive -- many real Org users here, \
+Wrike grounding (2026-10-21, proactive -- many real MEG users here, \
 verified against help.wrike.com before this was written): Wrike's real \
 organizational hierarchy, top to bottom, is Spaces (top-level, one per \
 team/department/client, public or private, has Admin/Full/Editor/ \
@@ -1280,7 +1412,7 @@ def _valid_project_color(value) -> bool:
     cases to allow for."""
     return isinstance(value, str) and bool(_PROJECT_COLOR_RE.match(value))
 
-# Org/Leviathan instance (levi-webui, forked 2026-09-14 per the
+# MEG/Leviathan instance (levi-webui, forked 2026-09-14 per the
 # 2026-09-14 council's unanimous #1 hard blocker: bard/gilfoyle/grok all
 # independently found CONV_DIR/PROJ_DIR/UPLOAD_DIR were single process-
 # global directories with self.identity captured by _authenticate() and
@@ -1349,7 +1481,7 @@ def _list_convs(ns: str) -> list:
         except (json.JSONDecodeError, OSError):
             continue
         convs.append({"id": c["id"], "title": c["title"], "updated": c["updated"],
-                      "project_id": c.get("project_id"), "pinned": c.get("pinned", False)})
+                      "created": c.get("created"), "project_id": c.get("project_id")})
     convs.sort(key=lambda c: c["updated"], reverse=True)
     return convs
 
@@ -1431,7 +1563,7 @@ def _project_instructions(conv: dict, ns: str) -> str | None:
 
 
 def _merge_search_ledger(conv: dict, tool_calls_made: list) -> list:
-    """Real fix, 2026-11-23 (Frank, live incident -- council round): a
+    """Real fix, 2026-11-23 (Adam, live incident -- council round): a
     broad meg_files_search sweep repeatedly hit MAX_TOOL_ROUNDS, and
     "continue" from the user started a fresh turn with NO memory of
     which area/pattern pairs were already tried (fable, council round --
@@ -1501,7 +1633,24 @@ def _search_ledger_note(conv: dict) -> str | None:
 # _normalize_local_path/the /api/browse endpoint all removed with it,
 # not just hidden in the UI.
 UPLOAD_DIR = Path(__file__).parent / "uploads"
-MAX_UPLOAD_FILE_BYTES = 300_000
+MAX_UPLOAD_FILE_BYTES = 5_000_000
+MAX_NS_UPLOAD_QUOTA_BYTES = 2_000_000_000  # 2GB per-identity disk quota across uploaded project files
+MAX_UPLOAD_CHUNK_BYTES = 25_000_000      # 25MB max per raw binary chunk (well under Cloudflare 100MB limit)
+
+
+def _ns_upload_bytes(ns: str) -> int:
+    """Current bytes stored under UPLOAD_DIR/<ns> (fast stat walk, no subprocess)."""
+    root = UPLOAD_DIR / ns
+    if not root.exists():
+        return 0
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for fn in filenames:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, fn))
+            except OSError:
+                pass
+    return total
 # Real limit raise + architecture pivot, 2026-10-12 (council review --
 # bard, verified live against the real Ollama journalctl on Leviathan:
 # qwen3.6:27b loads with image_max_pixels=4194304 and n_ctx=262144.
@@ -1528,7 +1677,7 @@ MAX_UPLOAD_FILE_BYTES = 300_000
 # considered and NOT taken, since bard's live verification showed
 # Ollama already solves the problem server-side resizing would have
 # solved, making the new dependency unnecessary).
-MAX_UPLOAD_TOTAL_BYTES = 100_000_000
+MAX_UPLOAD_TOTAL_BYTES = 500_000_000
 
 # Real image-paste support, added 2026-10-08 (Devin: "i often add
 # screenshots that are on my clipboard to chats like this... yes, i
@@ -1593,7 +1742,7 @@ DOC_EXTRACT_EXTS = {".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt"}
 # output) that the 2026-10-12 council used as the template for images
 # too. Raised to a transport bound, 2026-10-12 pivot -- see
 # MAX_UPLOAD_TOTAL_BYTES's own comment for the full council reasoning.
-MAX_DOC_SOURCE_BYTES = 50_000_000
+MAX_DOC_SOURCE_BYTES = 250_000_000
 # Real image upload support, added 2026-10-12 alongside read_project_image
 # (tools.py) -- same content_b64 raw-binary routing as DOC_EXTRACT_EXTS
 # above, except there's no TEXT to extract: the real image bytes
@@ -2094,7 +2243,7 @@ def _lo_convert(raw: bytes, src_suffix: str, target_filter: str, out_suffix: str
         # the fresh profile's own registrymodifications.xcu with
         # DisableMacrosExecution=true BEFORE soffice ever touches the
         # untrusted file removes the question entirely -- confirmed
-        # live this session: a real Org .doc still extracts its real
+        # live this session: a real MEG .doc still extracts its real
         # text correctly with this set, so it costs nothing for the
         # legitimate case while closing the "malicious .doc executes
         # code as the service user" risk outright, independent of
@@ -2476,10 +2625,10 @@ def _find_tenant_card(tag: str) -> dict | None:
 ACTIVE_MODEL_PREFIXES = ("qwen3.6:27b", "qwen3.6-27b-ctx", "gemma4:31b-it-qat", "gemma4-31b-it-qat-ctx",
                           "hf.co/unsloth/Qwen3.8-27B-GGUF-UD-Q4_K_XL")
 
-# Org/Leviathan instance only: hard allowlist, not a prefix match against
+# MEG/Leviathan instance only: hard allowlist, not a prefix match against
 # whatever's currently loaded on Ollama. Per the 2026-09-14 council
 # (bard+gilfoyle+grok, unanimous): qwen3.6:27b is the sole driver for the
-# Org pilot -- zero injection-resistance misses across the real census,
+# MEG pilot -- zero injection-resistance misses across the real census,
 # and disqualified models (Laguna, qwen3-coder-next, Nemotron) staying on
 # disk for ongoing battery work must never be pickable here. Update this
 # set only after a real council/decision-ledger entry changes the ruling,
@@ -2501,12 +2650,60 @@ def _model_retirement_reason(tag: str) -> str:
     return "Not the current default -- no tenant history found in core/TENANTS.md (untracked or never formally evaluated)."
 
 
+_TITLE_STOP = frozenset("""a an the and or but if so of to in on at for from with about into over as by
+is are was were be been being am do does did can could would should will shall may might must
+i me my we our you your it its this that these those there here
+please pls help need want like make give show tell let lets us just also really very some any
+how what why when where which who whom hi hello hey thanks thank""".split())
+
+
 def _auto_title(message: str) -> str:
-    """First real message becomes the title, truncated -- same pattern
-    every ChatGPT/Ollama-style UI uses. No LLM call for this, it's not
-    worth the latency/cost for a sidebar label."""
-    title = message.strip().split("\n")[0]
-    return title[:60] + ("..." if len(title) > 60 else "")
+    """Instant fallback title: the first 3 content words of the first line."""
+    line = (message or "").strip().split("\n")[0]
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9'+#./_-]*", line)
+    keep = [w for w in words if w.lower() not in _TITLE_STOP][:3] or words[:3]
+    if not keep:
+        return "New chat"
+    title = " ".join(keep)[:40]
+    return title[:1].upper() + title[1:]
+
+
+def _clean_title(raw) -> str | None:
+    """Normalise a model-written title to at most 3 plain words, or None."""
+    if not isinstance(raw, str):
+        return None
+    line = raw.strip().split("\n")[0].strip()
+    line = re.sub(r"^(title|topic)\s*:\s*", "", line, flags=re.I)
+    line = line.strip(" \t\"'`*#.:;,!?-")
+    words = line.split()[:3]
+    if not words:
+        return None
+    title = " ".join(words)[:40]
+    return title[:1].upper() + title[1:]
+
+
+def _llm_title(model: str, message: str) -> str | None:
+    """1-3 word title from the first prompt via one short non-thinking call.
+    Returns None on any failure so the caller keeps the fallback title."""
+    try:
+        req = urllib.request.Request(
+            OLLAMA_CHAT_URL,
+            data=json.dumps({
+                "model": model, "stream": False, "think": False,
+                "messages": [
+                    {"role": "system", "content": "Write a title of 1 to 3 words that names the topic of the user's message. Reply with only the title: no quotes, no punctuation, no explanation."},
+                    {"role": "user", "content": (message or "")[:600]},
+                ],
+                "options": {"num_predict": 16, "temperature": 0.2},
+                "keep_alive": -1,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            body = json.loads(resp.read())
+        return _clean_title((body.get("message") or {}).get("content"))
+    except Exception:
+        return None
 
 
 def _ollama_ready_messages(messages: list) -> list:
@@ -2520,7 +2717,7 @@ def _ollama_ready_messages(messages: list) -> list:
     right before each call -- the real stored conv/history_messages list
     is never mutated, only the outgoing request shape.
 
-    Real bug fixed 2026-10-19 (Leviathan sweep, irene's conversation):
+    Real bug fixed 2026-10-19 (Leviathan sweep, a pilot user's conversation):
     a flaky frontend paste can persist an images entry with real mime
     metadata but an EMPTY data string -- {"mime": "image/png", "data":
     ""} -- confirmed live on disk, the image-paste path from the
@@ -3087,7 +3284,7 @@ def _chat_with_tools(model: str, history_messages: list, ns: str, extra_instruct
                 # identifier the model states but that never appeared
                 # in this turn's real sage_* tool output used to only
                 # get a footnote AFTER being shown to the user (real
-                # incident: evan's session invented table names
+                # incident: djmartin's session invented table names
                 # "GLJobHdr"/"PMJob" that were never in any
                 # sage_list_tables output). Reject the round instead --
                 # the content is discarded, never shown -- and force a
@@ -3651,6 +3848,216 @@ def _ollama_call_final_stream(model: str, messages: list, think: bool = True):
             yield json.loads(line)
 
 
+# ============ FRONTIER (Claude Sonnet 5.5) HYBRID DRIVER ============
+# Added 2026-12-01. Devin, MEG's IT Manager/Director and sole in-house
+# developer/AI engineer, authorized this directly as his own risk-owner
+# ruling -- no written DPA, decision-ledger.csv 2026-12-01 DECISION row
+# -- after a 5-leg council (fable/gilfoyle/cyber-warden/meg-advisor/grok,
+# same date, COUNCIL row) converged on routing judgment-class chat turns
+# to a real frontier model.
+#
+# ARCHITECTURE, per Devin's explicit 2026-12-01 direction ("offload as
+# much as possible to local... Sonnet 5.5 needs to do the answering"):
+# this is NOT "Sonnet drives the whole tool-calling loop" (the original
+# design this session started with, abandoned once the real auth
+# mechanics were understood). Instead:
+#   - LOCAL (qwen) runs its REAL, EXISTING, UNCHANGED tool-dispatch loop
+#     (_chat_with_tools_stream) -- all the mechanical work (Sage/Wrike/
+#     Office-doc calls, retries, degenerate-content handling) stays on
+#     local, which is already decent at it post the 2026-12-01 bug
+#     fixes (stringified-JSON coercion, flattened table/chart).
+#   - Sonnet 5.5 is invoked exactly ONCE per turn, AFTER local's loop
+#     finishes, given ONLY the real tool-call results already gathered
+#     (not driving anything, not seeing raw conversation history) --
+#     the cheapest possible frontier usage shape, and the one the
+#     5-leg council actually pointed at: "only the Sage half of (d) was
+#     truly driver-tier" (fable's words) -- mechanical tool execution
+#     was never the part needing a frontier model, judgment synthesis
+#     of already-gathered facts is.
+#   - Local's OWN draft answer/narration is never shown to a
+#     frontier-routed user -- only Sonnet's synthesis is, to avoid
+#     showing two conflicting answers for one turn.
+#
+# AUTH MECHANISM, empirically verified 2026-12-01 (see decision-ledger/
+# session log for the real test sequence, including two dead ends:
+# a raw ANTHROPIC_API_KEY console key -- proven to work via direct
+# REST, but Devin explicitly doesn't want metered billing on top of
+# his existing $200/mo subscription; and raw OAuth Bearer-token REST
+# calls to /v1/messages -- authenticates correctly but gets a
+# structural 429 with no useful retry info, consistent with Anthropic
+# deliberately blocking non-Claude-Code clients from using a
+# subscription OAuth token this way). What actually works: shelling
+# out to the REAL `claude` CLI binary as a subprocess, same mechanism
+# Cairn/Hermes itself already uses to drive Claude. Confirmed live:
+# `apiKeySource":"none"` (zero API billing), real org/workspace IDs in
+# the response, a 7-day rolling subscription quota window (3%
+# utilization at test time), and `overageDisabledReason":
+# "org_level_disabled"` -- overage billing is already impossible at
+# the org level, so this cannot produce a surprise bill; it fails
+# closed (request rejected) if the quota is ever exhausted, not
+# fail-open-and-bill.
+#
+# KNOWN TRADEOFFS, stated plainly, not buried:
+#   - Shares the SAME 7-day quota window as Devin's own personal
+#     Claude Code usage on every machine. Heavy Jabber traffic competes
+#     with his own coding sessions for the same allowance.
+#   - Every frontier-routed turn runs AS Devin's own Claude identity
+#     (the `ai` user's OAuth session IS his account) -- already an
+#     accepted tradeoff per the API-key creation flow's "linked
+#     account: Devin" warning earlier this session, now doubly true
+#     since there isn't even a separate key, it's his literal login.
+#   - No MCP/tool access for Sonnet in this design -- deliberately,
+#     see architecture note above. If a future case genuinely needs
+#     Sonnet itself to decide which tool to call (not just synthesize
+#     from already-gathered results), that's new scope, not covered
+#     here.
+
+FRONTIER_MODEL = "claude-sonnet-5-5"
+FRONTIER_MAX_BUDGET_USD = "0.25"  # hard per-call ceiling -- belt-and-
+    # suspenders even though org-level overage is already disabled
+    # (see module docstring); fails the one call, not the wallet.
+FRONTIER_TIMEOUT_S = 60
+FRONTIER_CAVEMAN_SYSTEM_PROMPT = (
+    "Caveman prose: fragments, no restating, no filler, terse. Plain "
+    "claims over hedging -- if genuinely unsure, say so plainly. Never "
+    "invent a fact not present in the tool results you were given. If "
+    "the tool results don't actually answer the question, say that "
+    "plainly instead of guessing."
+)
+
+
+def _frontier_routed(ns: str) -> bool:
+    """Whether THIS user's turns get a Sonnet 5.5 finalize pass after
+    local's tool loop. Same shape/discipline as _thinking_visible:
+    opt-in allowlist, fails closed -- a missing/corrupt file or a
+    missing `claude` binary means stay local-only, never silently
+    escalate because a file read failed."""
+    if not Path(CLAUDE_BIN).exists():
+        return False
+    ok, members = _read_allowlist_members(FRONTIER_ALLOWLIST_PATH, "allowed_namespaces")
+    return ok and ns in members
+
+
+def _frontier_finalize(question: str, tool_calls_made: list, local_draft: str, ns: str) -> str:
+    """One short, tool-free `claude` CLI subprocess call -- Sonnet 5.5,
+    OAuth/subscription auth, synthesizes the real final answer from
+    material local's tool-dispatch loop already gathered. Never raises
+    -- a frontier failure falls back to local's own draft rather than
+    breaking the turn."""
+    facts = []
+    for tc in (tool_calls_made or [])[-8:]:  # cap context, cheapest shape
+        facts.append(f"- Called {tc.get('name')}({tc.get('args')}) -> {tc.get('output')}")
+    facts_text = "\n".join(facts) if facts else "(no tools were called)"
+
+    prompt = (
+        f"A user asked: {question!r}\n\n"
+        f"Here is what was actually gathered via real tool calls (do not "
+        f"invent anything beyond this):\n{facts_text}\n\n"
+        f"A draft answer was produced locally by a different, weaker "
+        f"model (may be incomplete, wrong, or cut off -- don't trust its "
+        f"wording, only cross-check its factual claims against the tool "
+        f"results above):\n{local_draft!r}\n\n"
+        f"Write the real final answer to the user's question, grounded "
+        f"ONLY in the tool results above."
+    )
+    try:
+        proc = subprocess.run(
+            [CLAUDE_BIN, "-p", prompt,
+             "--model", FRONTIER_MODEL,
+             "--append-system-prompt", FRONTIER_CAVEMAN_SYSTEM_PROMPT,
+             "--output-format", "json",
+             "--no-session-persistence",
+             "--disallowedTools", "Bash,Write,Edit,WebFetch,WebSearch,Task,NotebookEdit",
+             "--permission-mode", "bypassPermissions",
+             "--max-budget-usd", FRONTIER_MAX_BUDGET_USD],
+            capture_output=True, text=True, timeout=FRONTIER_TIMEOUT_S,
+        )
+        if proc.returncode != 0:
+            print(f"[frontier] claude subprocess failed rc={proc.returncode} "
+                  f"ns={ns} stderr={proc.stderr[:300]}")
+            return local_draft or (
+                "Sorry, I couldn't reach the frontier model to finish that answer."
+            )
+        result = json.loads(proc.stdout)
+        answer = result.get("result", "")
+        _log_round_event("stream", FRONTIER_MODEL, ns, 0, "frontier_finalize_ok",
+                          cost_usd=result.get("total_cost_usd"))
+        return answer or local_draft or ""
+    except subprocess.TimeoutExpired:
+        print(f"[frontier] claude subprocess timed out ns={ns}")
+        return local_draft or "Sorry, that took too long reaching the frontier model."
+    except Exception as e:
+        print(f"[frontier] finalize failed ns={ns}: {e}")
+        return local_draft or "Sorry, I couldn't reach the frontier model to finish that answer."
+
+
+def _chat_with_tools_hybrid(model: str, history_messages: list, ns: str,
+                             extra_instructions: str | None = None,
+                             conv_id: str | None = None,
+                             library_project_id: str | None = None):
+    """Non-streaming sibling of _chat_with_tools_stream_hybrid -- same
+    architecture (local runs the real tool loop unchanged, Sonnet 5.5
+    does one finalize pass), matching _chat_with_tools's own
+    (reply, tool_calls_made, thinking) return contract. Added
+    2026-12-01 after a real gap: the streaming call site was wired for
+    frontier routing but THIS non-streaming call site (do_POST's other
+    chat handler) was missed, so real browser traffic through it never
+    got routed to Sonnet at all despite the allowlist correctly
+    returning True -- confirmed via a live namespace's conversation log
+    showing zero claude-sonnet-5-5 round_events across turns that
+    should have been routed. Two call sites, two wrappers, now both
+    covered."""
+    user_question = ""
+    for m in reversed(history_messages):
+        if m.get("role") == "user":
+            user_question = m.get("content") or ""
+            if isinstance(user_question, list):
+                user_question = " ".join(str(x) for x in user_question)
+            break
+
+    reply, tool_calls_made, thinking = _chat_with_tools(
+        model, history_messages, ns, extra_instructions=extra_instructions,
+        conv_id=conv_id, library_project_id=library_project_id)
+
+    answer = _frontier_finalize(user_question, tool_calls_made, reply, ns)
+    return answer, tool_calls_made, thinking
+
+
+def _chat_with_tools_stream_hybrid(model: str, history_messages: list, ns: str,
+                                    extra_instructions: str | None = None,
+                                    conv_id: str | None = None,
+                                    library_project_id: str | None = None):
+    """Frontier-routed sibling of _chat_with_tools_stream -- same
+    external event contract, delegates the ENTIRE tool-dispatch loop
+    to local unchanged, then does one Sonnet 5.5 finalize pass. See
+    module docstring for the architecture reasoning."""
+    user_question = ""
+    for m in reversed(history_messages):
+        if m.get("role") == "user":
+            user_question = m.get("content") or ""
+            if isinstance(user_question, list):
+                user_question = " ".join(str(x) for x in user_question)
+            break
+
+    local_final = None
+    for event in _chat_with_tools_stream(model, history_messages, ns,
+                                          extra_instructions=extra_instructions,
+                                          conv_id=conv_id, library_project_id=library_project_id):
+        if event["type"] == "tool_call":
+            yield event  # show real tool-use activity live
+        elif event["type"] == "final":
+            local_final = event
+        # thinking_delta/content_delta from local deliberately swallowed
+        # -- never shown to a frontier-routed user, see module docstring.
+
+    local_final = local_final or {"content": "", "tool_calls": []}
+    answer = _frontier_finalize(user_question, local_final.get("tool_calls", []),
+                                 local_final.get("content", ""), ns)
+    yield {"type": "content_delta", "text": answer}
+    yield {"type": "final", "content": answer, "thinking": "",
+           "tool_calls": local_final.get("tool_calls", [])}
+
+
 def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_instructions: str | None = None,
                              conv_id: str | None = None, library_project_id: str | None = None):
     """Streaming sibling of _chat_with_tools -- same real multi-round
@@ -3800,7 +4207,7 @@ def _chat_with_tools_stream(model: str, history_messages: list, ns: str, extra_i
                 # broken answer as final -- this was the ONE gate that
                 # didn't, so a real degenerate hit here forced the user to
                 # manually type "try again" themselves (confirmed real,
-                # evan's image-edit session hit this exact gap three
+                # djmartin's image-edit session hit this exact gap three
                 # times in one sitting). Bounded to one retry, same shape
                 # as every sibling gate -- the trimmed/notice text already
                 # shown above stays on the wire (can't un-send it), this
@@ -4464,6 +4871,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             self._json(200, {"people": _people_summary()})
             return
+        if self.path == "/api/admin/themes":
+            if not _is_admin(self.ns):
+                self._json(403, {"error": "admin access required"})
+                return
+            self._json(200, _prefs_admin_summary())
+            return
         if self.path == "/api/admin/feedback":
             if not _is_admin(self.ns):
                 self._json(403, {"error": "admin access required"})
@@ -4490,7 +4903,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path == "/api/models":
-            # Org instance: model allowlist locked to the council-ruled
+            # MEG instance: model allowlist locked to the council-ruled
             # pilot driver (2026-09-14, bard+gilfoyle+grok unanimous) --
             # qwen3.6:27b only. Disqualified/battery-only models (Laguna,
             # coder-next, Nemotron, anything else on this Ollama) must
@@ -4508,6 +4921,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, {"models": active, "retired": [],
                               "current": self.server.model_name,
                               "total_on_ollama": len(models)})
+        elif self.path == "/api/prefs":
+            self._json(200, _prefs_view(self.ns))
         elif self.path == "/api/me":
             # Real fix, 2026-10-08 (bug found live: Jake -- a new real
             # pilot user -- opened the app and got greeted "What's the
@@ -4521,7 +4936,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # reliably carry "email" (see cf_access_auth.py's own
             # verify()), never a guaranteed human display name claim, so
             # the name is DERIVED from the email's local-part (e.g.
-            # "henry" -> "Efeilbach") -- not pretty, but real and
+            # "efeilbach" -> "Efeilbach") -- not pretty, but real and
             # user-specific, which a hardcoded "Devin" never was for
             # anyone else. "local" (auth-disabled single-user dev mode)
             # gets a plain "You" rather than a fabricated name.
@@ -4627,11 +5042,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, conv)
         elif self.path in ("/api/battery/runs", "/api/walls") or self.path.startswith("/api/battery/stream") or self.path.startswith("/api/tenant"):
             # Cairn-admin/harness-introspection surfaces -- disabled
-            # outright on the Org instance, same reasoning as the
+            # outright on the MEG instance, same reasoning as the
             # battery/launch and repo-reaching-tools cuts elsewhere in
-            # this fork. Real Org pilot users have no legitimate use for
+            # this fork. Real MEG pilot users have no legitimate use for
             # battery run history, wall-registry state, or tenant cards.
-            self._json(403, {"error": "not available on the Org/Leviathan instance"})
+            self._json(403, {"error": "not available on the MEG/Leviathan instance"})
         elif self.path.startswith("/downloads/"):
             # Real file retrieval (2026-10-21, Devin: Wrike attachment
             # download). Unlike every other route, this serves RAW bytes
@@ -4754,6 +5169,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             ok, res = _feedback_save(self.ns, (self.identity or {}).get("email") if isinstance(self.identity, dict) else None, payload)
             self._json(200 if ok else 400, {"ok": True, "id": res} if ok else {"error": res})
+            return
+        if self.path == "/api/prefs":
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length)) if 0 < length <= 4096 else None
+            except json.JSONDecodeError:
+                payload = None
+            if not isinstance(payload, dict):
+                self._json(400, {"error": "invalid JSON body"})
+                return
+            try:
+                _prefs_apply_user_update(self.ns, payload)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+                return
+            self._json(200, {"ok": True})
+            return
+        if self.path == "/api/admin/suggest-theme":
+            if not _is_admin(self.ns):
+                self._json(403, {"error": "admin access required"})
+                return
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length)) if 0 < length <= 4096 else None
+            except json.JSONDecodeError:
+                payload = None
+            if not isinstance(payload, dict):
+                self._json(400, {"error": "invalid JSON body"})
+                return
+            target_ns = payload.get("ns")
+            if not isinstance(target_ns, str) or not re.match(r"^[a-z0-9._-]+$", target_ns):
+                self._json(400, {"error": "invalid or missing 'ns'"})
+                return
+            family = payload.get("family")
+            try:
+                _prefs_suggest(target_ns, family, payload.get("mode"))
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+                return
+            _log_admin_action(self.ns, "suggest-theme", f"{target_ns} -> {family} {payload.get('mode') or ''}".strip())
+            self._json(200, {"ok": True, "ns": target_ns, "family": family})
             return
         if self.path == "/api/admin/mcp-toggle":
             if not _is_admin(self.ns):
@@ -5072,15 +5528,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
             self._json(200, {"ok": True, "groups": [{"id": g, "label": l, "connections": m} for g, l, m in groups]})
             return
-        # Org instance: /api/battery/launch, /api/battery/runs,
+        # MEG instance: /api/battery/launch, /api/battery/runs,
         # /api/battery/stream, and /api/walls/model-retirement-testing UI
         # surfaces are Cairn-admin-only (real subprocess launch of harness
-        # test batteries on the shared GPU) -- not appropriate for a Org
+        # test batteries on the shared GPU) -- not appropriate for a MEG
         # pilot user's chat session. Disabled outright on this fork rather
         # than access-gated, matching the same "don't hand the surface out
         # at all" call made for grep_project/fossil_log/get_meter_stats.
         if self.path == "/api/battery/launch":
-            self._json(403, {"error": "battery launch is disabled on the Org/Leviathan instance"})
+            self._json(403, {"error": "battery launch is disabled on the MEG/Leviathan instance"})
             return
 
         if DRAINING.is_set() and self.path.startswith("/api/conversations/") and \
@@ -5117,6 +5573,136 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "upload_snapshot": False}
             _save_proj(proj, self.ns)
             self._json(200, proj)
+            return
+
+        if self.path.startswith("/api/projects/") and self.path.endswith("/upload-chunk"):
+            # Streamed chunked raw-binary upload (20MB chunks, up to 250MB per file).
+            # Eliminates base64 33% bloat, giant json.loads() spikes, and Cloudflare Tunnel's 100MB single-POST ceiling.
+            proj_id = self.path.removeprefix("/api/projects/").removesuffix("/upload-chunk")
+            try:
+                proj = _load_proj(proj_id, self.ns)
+            except (ValueError, FileNotFoundError):
+                self._json(404, {"error": "no such project"})
+                return
+            upload_id = (self.headers.get("X-Upload-Id") or "").strip().lower()
+            if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
+                self._json(400, {"error": "invalid X-Upload-Id header"})
+                return
+            try:
+                chunk_idx = int(self.headers.get("X-Chunk-Index", "-1"))
+                total_chunks = int(self.headers.get("X-Total-Chunks", "0"))
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._json(400, {"error": "invalid chunk headers"})
+                return
+            if chunk_idx < 0 or total_chunks < 1 or chunk_idx >= total_chunks or total_chunks > 20:
+                self._json(400, {"error": "invalid chunk index or count"})
+                return
+            if length < 0 or length > MAX_UPLOAD_CHUNK_BYTES:
+                self._json(413, {"error": f"chunk exceeds {MAX_UPLOAD_CHUNK_BYTES:,}B cap"})
+                return
+            raw_path = urllib.parse.unquote(self.headers.get("X-File-Path") or "")
+            rel = _validate_upload_rel_path(raw_path)
+            if rel is None:
+                self._json(400, {"error": "invalid file path"})
+                return
+
+            staging_dir = UPLOAD_DIR / self.ns / ".staging"
+            staging_dir.mkdir(parents=True, exist_ok=True)
+            stage_file = staging_dir / f"{upload_id}.part"
+            if chunk_idx == 0 and stage_file.exists():
+                try:
+                    stage_file.unlink()
+                except OSError:
+                    pass
+            cur_size = stage_file.stat().st_size if stage_file.exists() else 0
+            if cur_size + length > MAX_DOC_SOURCE_BYTES:
+                try:
+                    stage_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                self._json(413, {"error": f"{rel}: file exceeds {MAX_DOC_SOURCE_BYTES // 1_000_000}MB cap"})
+                return
+            if _ns_upload_bytes(self.ns) + length > MAX_NS_UPLOAD_QUOTA_BYTES:
+                try:
+                    stage_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                self._json(409, {"error": f"storage quota exceeded ({MAX_NS_UPLOAD_QUOTA_BYTES // 1_000_000}MB per user)"})
+                return
+
+            remaining = length
+            mode = "wb" if chunk_idx == 0 else "ab"
+            with stage_file.open(mode) as out_f:
+                while remaining > 0:
+                    buf = self.rfile.read(min(65536, remaining))
+                    if not buf:
+                        break
+                    out_f.write(buf)
+                    remaining -= len(buf)
+            if remaining != 0:
+                stage_file.unlink(missing_ok=True)
+                self._json(400, {"error": f"{rel}: truncated upload chunk"})
+                return
+
+            if chunk_idx < total_chunks - 1:
+                self._json(200, {"ok": True, "received_chunks": chunk_idx + 1, "total_chunks": total_chunks})
+                return
+
+            # Final chunk received: validate and finalize atomically
+            dest_root = UPLOAD_DIR / self.ns / proj_id
+            dest_root.mkdir(parents=True, exist_ok=True)
+            ext_low = Path(rel).suffix.lower()
+            notes = []
+            try:
+                if ext_low == ".pdf":
+                    import pdf_view_core
+                    try:
+                        pdf_view_core.validate_pdf_file(stage_file)
+                        pdf_view_core.get_pdf_metadata(stage_file)
+                    except pdf_view_core.PdfViewError as e:
+                        self._json(422, {"error": f"{rel}: {e}", "written": 0, "skipped": 1, "notes": [f"{rel}: {e}"], "written_paths": []})
+                        return
+                    dest = dest_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(stage_file, dest)
+                    written_path = rel
+                elif ext_low in DOC_EXTRACT_EXTS:
+                    raw = stage_file.read_bytes()
+                    try:
+                        text, warning = extract_document_text(rel, raw)
+                    except (ValueError, KeyError, ET.ParseError, zipfile.BadZipFile, subprocess.TimeoutExpired) as e:
+                        self._json(422, {"error": f"{rel}: extraction failed -- {e}", "written": 0, "skipped": 1, "notes": [f"{rel}: extraction failed -- {e}"], "written_paths": []})
+                        return
+                    if warning:
+                        notes.append(f"{rel}: {warning}")
+                    text = "\n".join(re.sub(r"[ \t]{4,}", "  ", ln.rstrip()) for ln in text.splitlines())
+                    size = len(text.encode("utf-8"))
+                    if size > MAX_UPLOAD_FILE_BYTES:
+                        msg = f"{rel}: extracted text is {size:,}B, over the {MAX_UPLOAD_FILE_BYTES:,}B cap"
+                        self._json(422, {"error": msg, "written": 0, "skipped": 1, "notes": [msg], "written_paths": []})
+                        return
+                    dest = dest_root / (rel.rsplit(".", 1)[0] + ".extracted.txt")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(text, encoding="utf-8")
+                    written_path = str(dest.relative_to(dest_root))
+                else:
+                    msg = f"{rel}: unsupported file type for chunked upload"
+                    self._json(422, {"error": msg, "written": 0, "skipped": 1, "notes": [msg], "written_paths": []})
+                    return
+            finally:
+                try:
+                    stage_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+            proj["linked_folder"] = str(dest_root.resolve())
+            proj["upload_snapshot"] = True
+            _save_proj(proj, self.ns)
+            resp_body = {"written": 1, "skipped": 0, "linked_folder": proj["linked_folder"], "written_paths": [written_path]}
+            if notes:
+                resp_body["notes"] = notes
+            self._json(200, resp_body)
             return
 
         if self.path.startswith("/api/projects/") and self.path.endswith("/upload"):
@@ -5158,24 +5744,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             dest_root = UPLOAD_DIR / self.ns / proj_id
             dest_root.mkdir(parents=True, exist_ok=True)
             written, skipped, total = 0, 0, 0
+            ns_used = _ns_upload_bytes(self.ns)
             extraction_notes = []
-            # Real fix, 2026-10-12 (Devin: dragged a 12MP back.png into
-            # chat, it got client-side-downscaled and silently RENAMED
-            # to back.jpg before upload -- see index.html's
-            # downscaleImageIfNeeded/readAndUploadFiles comments -- but
-            # the attachment note the client posts afterward still used
-            # the ORIGINAL filename from the browser's own File object,
-            # since that's all the client ever had. The model then
-            # tried to read "back.png", got a real "no such file" (the
-            # real file on disk is back.jpg), and correctly reported
-            # that -- not a hallucination, a real filename mismatch
-            # this server itself caused and never told the client
-            # about. written_paths carries the REAL on-disk relative
-            # path for every file actually written (rel, after any
-            # server-side extension swap like .docx -> .extracted.txt
-            # or a client-signaled rename), in write order, so the
-            # client can build its attachment note from truth instead
-            # of a guess.
             written_paths = []
             for f in files:
                 if not isinstance(f, dict):
@@ -5184,29 +5754,67 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 rel = _validate_upload_rel_path(f.get("path", ""))
                 if rel is None:
                     skipped += 1
+                    extraction_notes.append("invalid file path, skipped")
                     continue
 
-                # Real document extraction path, 2026-10-08 (see
-                # DOC_EXTRACT_EXTS' own comment for the full incident) --
-                # content_b64 carries RAW BINARY for recognized document
-                # types (browser can't read a PDF/DOCX as meaningful text
-                # itself), extracted server-side into real plain text,
-                # then written as a SIBLING .txt file -- the original
-                # binary itself is never written to disk here, only its
-                # extracted text, since every existing read path
-                # (list_project_folder, read_project_file, the model's
-                # own tools) only ever handles text. Checked BEFORE the
-                # plain-text `content` branch below -- a file can carry
-                # either content_b64 or content, never both meaningfully.
                 content_b64 = f.get("content_b64")
-                if content_b64 and Path(rel).suffix.lower() in DOC_EXTRACT_EXTS:
+                ext_low = Path(rel).suffix.lower()
+
+                # Store original PDF untouched (magic-byte + pdfinfo check + quota).
+                # Text, search, markup detection, and page rendering run on demand via tools.py.
+                if content_b64 and ext_low == ".pdf":
                     try:
                         raw = base64.b64decode(content_b64, validate=True)
                     except (ValueError, TypeError):
                         skipped += 1
+                        extraction_notes.append(f"{rel}: invalid base64 payload, skipped")
                         continue
                     if len(raw) > MAX_DOC_SOURCE_BYTES:
                         skipped += 1
+                        extraction_notes.append(f"{rel}: PDF is {len(raw):,}B, over the {MAX_DOC_SOURCE_BYTES:,}B cap, skipped")
+                        continue
+                    if ns_used + len(raw) > MAX_NS_UPLOAD_QUOTA_BYTES:
+                        self._json(409, {
+                            "error": f"storage quota exceeded ({MAX_NS_UPLOAD_QUOTA_BYTES // 1_000_000}MB per user) -- delete old project uploads and retry"
+                        })
+                        return
+                    import pdf_view_core
+                    try:
+                        pdf_view_core.validate_pdf_bytes(raw)
+                        with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp_pdf:
+                            tmp_pdf.write(raw)
+                            tmp_pdf.flush()
+                            meta = pdf_view_core.get_pdf_metadata(Path(tmp_pdf.name))
+                    except pdf_view_core.PdfViewError as e:
+                        skipped += 1
+                        extraction_notes.append(f"{rel}: {e}")
+                        continue
+                    total += len(raw)
+                    if total > MAX_UPLOAD_TOTAL_BYTES:
+                        self._json(413, {
+                            "error": f"upload exceeds the {MAX_UPLOAD_TOTAL_BYTES:,}B total cap -- "
+                                     f"{written} file(s) already written before hitting it, trim the folder and retry"})
+                        return
+                    dest = dest_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    tmp_dest = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+                    tmp_dest.write_bytes(raw)
+                    os.replace(tmp_dest, dest)
+                    ns_used += len(raw)
+                    written += 1
+                    written_paths.append(rel)
+                    continue
+
+                if content_b64 and ext_low in DOC_EXTRACT_EXTS:
+                    try:
+                        raw = base64.b64decode(content_b64, validate=True)
+                    except (ValueError, TypeError):
+                        skipped += 1
+                        extraction_notes.append(f"{rel}: invalid base64 payload, skipped")
+                        continue
+                    if len(raw) > MAX_DOC_SOURCE_BYTES:
+                        skipped += 1
+                        extraction_notes.append(f"{rel}: file is {len(raw):,}B, over the {MAX_DOC_SOURCE_BYTES:,}B cap, skipped")
                         continue
                     try:
                         text, warning = extract_document_text(rel, raw)
@@ -5216,48 +5824,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         continue
                     if warning:
                         extraction_notes.append(f"{rel}: {warning}")
+                    text = "\n".join(re.sub(r"[ \t]{4,}", "  ", ln.rstrip()) for ln in text.splitlines())
                     size = len(text.encode("utf-8"))
                     if size > MAX_UPLOAD_FILE_BYTES:
                         skipped += 1
                         extraction_notes.append(f"{rel}: extracted text is {size:,}B, over the {MAX_UPLOAD_FILE_BYTES:,}B cap, skipped")
                         continue
+                    if ns_used + size > MAX_NS_UPLOAD_QUOTA_BYTES:
+                        self._json(409, {
+                            "error": f"storage quota exceeded ({MAX_NS_UPLOAD_QUOTA_BYTES // 1_000_000}MB per user) -- delete old project uploads and retry"
+                        })
+                        return
                     total += size
                     if total > MAX_UPLOAD_TOTAL_BYTES:
                         self._json(413, {
                             "error": f"upload exceeds the {MAX_UPLOAD_TOTAL_BYTES:,}B total cap -- "
                                      f"{written} file(s) already written before hitting it, trim the folder and retry"})
                         return
-                    # .pdf/.docx -> real sibling .txt, extension swapped
-                    # so read_project_file's own text-decode path (which
-                    # has no PDF/DOCX awareness, by design -- it's a
-                    # generic text reader) finds something it can
-                    # actually read, not the original binary extension
-                    # pointing at content it can't parse.
                     dest = dest_root / (rel.rsplit(".", 1)[0] + ".extracted.txt")
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(text, encoding="utf-8")
+                    ns_used += size
                     written += 1
                     written_paths.append(str(dest.relative_to(dest_root)))
                     continue
 
-                # Real image upload path, 2026-10-12 (see IMAGE_UPLOAD_EXTS'
-                # own comment above) -- same content_b64 raw-binary carry
-                # as the document path above, except there's no text to
-                # extract: real image bytes are validated THEN written
-                # as-is (correct extension preserved, not swapped to
-                # .extracted.txt -- read_project_image reads the real
-                # binary, not a text sibling). tools.validate_image_bytes
-                # is the SAME magic-byte + pixel-dimension check
-                # read_project_image itself runs at read time -- checked
-                # again here at UPLOAD time so a bad/oversized/renamed
-                # file never even lands on disk in the first place,
-                # rather than being accepted now and only refused later
-                # when someone tries to read it.
-                if content_b64 and Path(rel).suffix.lower() in IMAGE_UPLOAD_EXTS:
+                if content_b64 and ext_low in IMAGE_UPLOAD_EXTS:
                     try:
                         raw = base64.b64decode(content_b64, validate=True)
                     except (ValueError, TypeError):
                         skipped += 1
+                        extraction_notes.append(f"{rel}: invalid base64 image payload, skipped")
                         continue
                     if len(raw) > MAX_IMAGE_UPLOAD_BYTES:
                         skipped += 1
@@ -5269,6 +5866,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         skipped += 1
                         extraction_notes.append(f"{rel}: not a valid image -- {e}")
                         continue
+                    if ns_used + len(raw) > MAX_NS_UPLOAD_QUOTA_BYTES:
+                        self._json(409, {
+                            "error": f"storage quota exceeded ({MAX_NS_UPLOAD_QUOTA_BYTES // 1_000_000}MB per user) -- delete old project uploads and retry"
+                        })
+                        return
                     total += len(raw)
                     if total > MAX_UPLOAD_TOTAL_BYTES:
                         self._json(413, {
@@ -5278,6 +5880,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     dest = dest_root / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(raw)
+                    ns_used += len(raw)
                     written += 1
                     written_paths.append(rel)
                     continue
@@ -5285,11 +5888,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 content = f.get("content", "")
                 if not isinstance(content, str):
                     skipped += 1
+                    extraction_notes.append(f"{rel}: unsupported binary content, skipped")
                     continue
                 size = len(content.encode("utf-8"))
                 if size > MAX_UPLOAD_FILE_BYTES:
                     skipped += 1
+                    extraction_notes.append(f"{rel}: text file is {size:,}B, over the {MAX_UPLOAD_FILE_BYTES:,}B cap, skipped")
                     continue
+                if ns_used + size > MAX_NS_UPLOAD_QUOTA_BYTES:
+                    self._json(409, {
+                        "error": f"storage quota exceeded ({MAX_NS_UPLOAD_QUOTA_BYTES // 1_000_000}MB per user) -- delete old project uploads and retry"
+                    })
+                    return
                 total += size
                 if total > MAX_UPLOAD_TOTAL_BYTES:
                     self._json(413, {
@@ -5299,8 +5909,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 dest = dest_root / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text(content, encoding="utf-8")
+                ns_used += size
                 written += 1
                 written_paths.append(rel)
+
+            if written == 0 and skipped > 0:
+                reason = "; ".join(extraction_notes) if extraction_notes else "No files could be saved (unsupported format or over size limit)."
+                self._json(422, {
+                    "error": reason,
+                    "written": 0,
+                    "skipped": skipped,
+                    "notes": extraction_notes,
+                    "written_paths": [],
+                })
+                return
+
             proj["linked_folder"] = str(dest_root.resolve())
             proj["upload_snapshot"] = True
             _save_proj(proj, self.ns)
@@ -5612,13 +6235,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, conv)
             return
 
-        if self.path.startswith("/api/conversations/") and self.path.endswith("/pin"):
-            # Sidebar pin (2026-10-26, Devin's UI/UX redesign ask: a real
-            # pin/unpin, not just rename-as-pin). Deliberately does NOT
-            # touch "updated" -- pinning is a sidebar-placement toggle,
-            # not an edit to the conversation itself, so it shouldn't
-            # bump the conv's own recency ordering.
-            conv_id = self.path.removeprefix("/api/conversations/").removesuffix("/pin")
+        if self.path.startswith("/api/conversations/") and self.path.endswith("/project"):
+            # Move a conversation into a project (or out, with project_id null).
+            # Both ids are validated and loaded inside the caller's own namespace.
+            conv_id = self.path.removeprefix("/api/conversations/").removesuffix("/project")
             try:
                 conv = _load_conv(conv_id, self.ns)
             except (ValueError, FileNotFoundError):
@@ -5626,11 +6246,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             length = int(self.headers.get("Content-Length", 0))
             try:
-                payload = json.loads(self.rfile.read(length)) if length else {}
+                payload = json.loads(self.rfile.read(length)) if 0 < length <= 4096 else None
             except json.JSONDecodeError:
+                payload = None
+            if not isinstance(payload, dict) or "project_id" not in payload:
                 self._json(400, {"error": "invalid JSON body"})
                 return
-            conv["pinned"] = bool(payload.get("pinned", True))
+            new_pid = payload["project_id"]
+            if new_pid is not None:
+                try:
+                    if not isinstance(new_pid, str):
+                        raise ValueError("project_id must be a string or null")
+                    _load_proj(new_pid, self.ns)
+                except (ValueError, FileNotFoundError):
+                    self._json(404, {"error": "no such project"})
+                    return
+            conv["project_id"] = new_pid
             _save_conv(conv, self.ns)
             self._json(200, conv)
             return
@@ -5658,7 +6289,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 extra = (extra + "\n\n" + ledger_note) if extra else ledger_note
             try:
                 with _track_active_request():
-                    reply, tool_calls_made, thinking = _chat_with_tools(
+                    _chat_fn2 = (_chat_with_tools_hybrid if _frontier_routed(self.ns)
+                                 else _chat_with_tools)
+                    reply, tool_calls_made, thinking = _chat_fn2(
                         model, messages_for_model, ns=self.ns, extra_instructions=extra,
                         conv_id=conv["id"], library_project_id=conv.get("project_id"))
             except (urllib.error.URLError, TimeoutError) as e:
@@ -5764,8 +6397,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             conv["model"] = model
             self.server.model_name = model
 
+            title_prompt = None
             if conv["title"] == "New chat":
                 conv["title"] = _auto_title(user_message)
+                title_prompt = (user_message, conv["title"])
 
             user_turn = {"role": "user", "content": user_message, "ts": time.time()}
             if images:
@@ -5815,7 +6450,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if ledger_note:
                 extra = (extra + "\n\n" + ledger_note) if extra else ledger_note
             try:
-                for event in _chat_with_tools_stream(
+                _chat_fn = (_chat_with_tools_stream_hybrid if _frontier_routed(self.ns)
+                            else _chat_with_tools_stream)
+                for event in _chat_fn(
                         model, conv["messages"], ns=self.ns, extra_instructions=extra,
                         conv_id=conv["id"], library_project_id=conv.get("project_id")):
                     if event["type"] == "final":
@@ -5866,6 +6503,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     assistant_msg["search_ledger"] = ledger
             conv["messages"].append(assistant_msg)
             conv["updated"] = time.time()
+            if title_prompt and final.get("content"):
+                better = _llm_title(self.server.title_model, title_prompt[0])
+                if better and conv["title"] == title_prompt[1]:
+                    conv["title"] = better
             _save_conv(conv, self.ns)
 
             if not client_gone:
@@ -5898,6 +6539,41 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             path.unlink(missing_ok=True)
             self._json(200, {"deleted": conv_id})
+            return
+        if self.path.startswith("/api/projects/") and "/file?" in self.path:
+            # Delete one uploaded file or folder from a project's own uploaded
+            # snapshot. Refuses anything outside UPLOAD_DIR/<ns>/<project>.
+            proj_id = self.path.removeprefix("/api/projects/").split("/file?", 1)[0]
+            rel = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("path") or [""])[0]
+            try:
+                proj = _load_proj(proj_id, self.ns)
+            except (ValueError, FileNotFoundError):
+                self._json(404, {"error": "no such project"})
+                return
+            base = (UPLOAD_DIR / self.ns / proj_id).resolve()
+            linked = proj.get("linked_folder")
+            if not proj.get("upload_snapshot") or not linked or Path(linked).resolve() != base:
+                self._json(400, {"error": "only uploaded project files can be deleted"})
+                return
+            if rel.strip("/") in ("", "."):
+                self._json(400, {"error": "expected ?path=<relative file path>"})
+                return
+            target = tools._resolve_within(base, rel)
+            if target is None or target == base or (base / rel).is_symlink():
+                self._json(400, {"error": "path is outside the project's uploaded files, refused"})
+                return
+            if not target.exists():
+                self._json(404, {"error": "no such file"})
+                return
+            try:
+                if target.is_dir():
+                    shutil.rmtree(target)
+                else:
+                    target.unlink()
+            except OSError as e:
+                self._json(500, {"error": f"delete failed: {e}"})
+                return
+            self._json(200, {"deleted": rel})
             return
         if self.path.startswith("/api/projects/"):
             proj_id = self.path.removeprefix("/api/projects/")
@@ -5992,7 +6668,7 @@ def main():
     # Ouroboros itself today (cairn-webui.service, same box as Ollama),
     # and a host can't reliably reach itself through its own Tailscale
     # interface (same class as the cairn.ravenscrest.xyz self-connect
-    # failure, LESSONS.md 2026-08-04: `curl 100.64.0.1:11434` from
+    # failure, LESSONS.md 2026-08-04: `curl 100.x.y.z:11434` from
     # Ouroboros itself gets an instant connection failure, `curl
     # localhost:11434` from the same shell returns 200). Testbench model
     # dropdown came back completely empty as a result. Default restored
@@ -6004,7 +6680,7 @@ def main():
     p.add_argument("--ollama-host", default="localhost:11434",
                     help="host:port of the Ollama server to talk to "
                          "(default: localhost:11434, same-box Ollama; "
-                         "pass e.g. 100.64.0.1:11434 when Beacon runs "
+                         "pass e.g. 100.x.y.z:11434 when Beacon runs "
                          "on a different box than the Hangar)")
     args = p.parse_args()
     if args.port is None:
@@ -6032,6 +6708,7 @@ def main():
     # here" doctrine as the rest of this file.
     server = http.server.ThreadingHTTPServer((args.bind, args.port), Handler)
     server.model_name = args.model
+    server.title_model = args.model  # fixed: titles never depend on the chat's model
     print(f"Cairn WebUI — http://{args.bind}:{args.port}  (model: {args.model})")
     if args.bind == "127.0.0.1":
         print("Local only, bound to 127.0.0.1 -- not reachable off this machine.")
@@ -6051,7 +6728,7 @@ def main():
         # local dev, but with zero runtime enforcement it also means a
         # dropped/renamed env file, a systemd unit edited without BOTH
         # CF_ACCESS_* vars, or a supervisor restart missing the
-        # EnvironmentFile would silently degrade this Org multi-tenant
+        # EnvironmentFile would silently degrade this MEG multi-tenant
         # pilot (3 real employees' conversations/projects/uploads) to
         # "everyone is namespace 'local', no login required, full access
         # to everyone else's data" -- a complete cross-tenant breach, not
@@ -6067,7 +6744,7 @@ def main():
         if os.environ.get("LEVI_REQUIRE_AUTH") == "1":
             print("FATAL: LEVI_REQUIRE_AUTH=1 but CF_ACCESS_TEAM_DOMAIN/CF_ACCESS_AUD "
                   "are not both set -- refusing to start with auth silently disabled "
-                  "on what's configured as the real Org pilot deployment. Fix the "
+                  "on what's configured as the real MEG pilot deployment. Fix the "
                   "environment (cf-access-config) and restart; this is not a mode "
                   "that gets bypassed by retrying.", file=sys.stderr)
             sys.exit(1)

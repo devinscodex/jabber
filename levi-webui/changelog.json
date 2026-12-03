@@ -1,5 +1,35 @@
 [
   {
+    "date": "2026-12-02",
+    "title": "New themes, and your pick follows you to every device",
+    "body": "Pick from Standard, Deep Pine, Gruvbox, Slate, Tokyo Night and Ubuntu, each in dark and light. A light/dark button is back in the top bar, and a new Background texture setting offers Blank, Dots or Grid (Dots by default). Your theme and texture are now saved to your account, so they follow you from one computer to the next. Admins can also suggest a theme to someone from the People tab -- it applies once, and you can change it right away. Older themes were retired; if you had one selected you've been moved to Standard or Deep Pine."
+  },
+  {
+    "date": "2026-12-02",
+    "title": "Search everything from one place",
+    "body": "Click the magnifier next to the sidebar button, or press Ctrl+K, to open a search window for your chats and projects. Filter with the All / Chats / Projects tabs, move with the arrow keys, and press Enter to open a result. Search for something that isn't there and the last row starts a new chat with your words already typed in."
+  },
+  {
+    "date": "2026-12-02",
+    "title": "Sort and filter your chats and projects",
+    "body": "Hover over the Chats or Projects heading and click the ... button. Sort by last activity or date created, and show only what you touched in the last day, 3 days, week or month. The button lights up while a filter is on, and Reset to defaults clears it. These choices are remembered per browser."
+  },
+  {
+    "date": "2026-12-02",
+    "title": "Move chats between projects, copy a chat's ID, and delete project files",
+    "body": "A chat's ... menu now has Move to Project (with Remove from Project when it's already in one) and Copy Conversation ID. Clicking a project in the sidebar opens it and expands or collapses its chats. In a project's Files tab, hover a file or folder and click the trash to delete it (uploaded files only; folders delete with everything inside, after a confirmation). Pin has been removed, since chats can now be organized by project instead."
+  },
+  {
+    "date": "2026-12-02",
+    "title": "Short, readable chat titles",
+    "body": "New chats are now named with a 1-3 word summary of what you asked, like \"PowerShell AD Audit\", instead of the first 60 characters of your message. If a chat gets renamed by hand, it stays that way."
+  },
+  {
+    "date": "2026-12-02",
+    "title": "A quieter, slightly larger layout",
+    "body": "Text in the sidebar, menus and chat is a little bigger. Scrollbars are thin and only appear while you hover, and the sidebar's small buttons and arrows only show when you point at them. The top bar is simplified to the sidebar button and search, and New chat has a cleaner look with a round + in your theme's color."
+  },
+  {
     "date": "2026-11-28",
     "title": "Preview files in your library instead of just downloading them",
     "body": "Click anything in your library and it now opens right there -- images, PDFs, spreadsheets (as a real interactive-looking grid with sheet tabs), and code/text files (with color syntax highlighting), with a scrollable thumbnail strip and arrow keys to flip through everything else in your library. Anything else still shows a clean \"no preview, download to view\" state instead of forcing a download."

@@ -149,7 +149,7 @@ def _linked_folder(project_id: str, ns: str) -> Path:
     the 2026-09-14 per-identity isolation fix. Every real call from the
     model's own tool-calling loop (and the UI's direct /api/projects/.../
     files,/file reads) was silently returning "no such project" for every
-    Org pilot user's real project the whole time -- caught live 2026-10-08
+    MEG pilot user's real project the whole time -- caught live 2026-10-08
     testing list_project_folder/read_project_file against Devin's real
     "IT" project, not a hypothetical. ns is now a required parameter,
     threaded through from run_tool -> server.py's self.ns (already
@@ -208,16 +208,39 @@ def list_project_folder(model: str, project_id: str, ns: str, path: str = ".") -
     if not target.is_dir():
         return {"error": f"{path!r} is not a directory"}
     _log_read(model, "list_project_folder", str(target), "EXTERNAL")
-    entries = sorted(p.name + ("/" if p.is_dir() else "") for p in target.iterdir())
+    entries = sorted(
+        p.name + ("/" if p.is_dir() else "")
+        for p in target.iterdir()
+        if not p.name.startswith(".")
+    )
     return {"entries": entries[:200], "truncated": len(entries) > 200}
 
 
-def read_project_file(model: str, project_id: str, ns: str, path: str) -> dict:
-    """Reads one file under a project's linked folder -- read-only, size-
-    capped, same traversal check as list_project_folder. This tool has no
-    write counterpart by design (2026-08-09: report-only/read-only until
-    a real write-back need is named and staged, same standing discipline
-    as video-scan.py/every other report-only tool in this project)."""
+MAX_READ_TEXT_FILE_BYTES = 10_000_000
+DEFAULT_READ_CHARS = 60_000
+MAX_READ_CHARS = 120_000
+
+
+def _coerce_int(val, default: int | None) -> int | None:
+    if val is None or val == "":
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def read_project_file(
+    model: str,
+    project_id: str,
+    ns: str,
+    path: str,
+    offset: int = 0,
+    limit: int = DEFAULT_READ_CHARS,
+    page_from: int | None = None,
+    page_to: int | None = None,
+) -> dict:
+    """Reads text from a project file (paginated by offset/limit, or page range for PDFs)."""
     try:
         base = _linked_folder(project_id, ns)
     except ValueError as e:
@@ -227,15 +250,62 @@ def read_project_file(model: str, project_id: str, ns: str, path: str) -> dict:
         return {"error": f"path {path!r} resolves outside the linked folder, refused"}
     if not target.is_file():
         return {"error": f"{path!r} is not a file"}
+
+    off = max(0, _coerce_int(offset, 0) or 0)
+    lim = max(500, min(MAX_READ_CHARS, _coerce_int(limit, DEFAULT_READ_CHARS) or DEFAULT_READ_CHARS))
+
+    if target.suffix.lower() == ".pdf":
+        size = target.stat().st_size
+        if size > MAX_PROJECT_PDF_BYTES:
+            return {"error": f"{path!r} is {size:,}B, over the {MAX_PROJECT_PDF_BYTES:,}B PDF cap"}
+        import pdf_view_core
+        p1 = _coerce_int(page_from, 1) or 1
+        p2 = _coerce_int(page_to, None)
+        try:
+            res = pdf_view_core.extract_pdf_pages_text(target, page_from=p1, page_to=p2)
+        except pdf_view_core.PdfViewError as e:
+            return {"error": f"{path!r}: {e}"}
+        _log_read(model, "read_project_file", str(target), "EXTERNAL")
+        full = res["text"]
+        total_chars = len(full)
+        chunk = full[off : off + lim]
+        next_off = off + len(chunk) if (off + len(chunk)) < total_chars else None
+        out = {
+            "content": chunk,
+            "total_pages": res["total_pages"],
+            "page_from": res["page_from"],
+            "page_to": res["page_to"],
+            "total_chars": total_chars,
+            "offset": off,
+            "next_offset": next_off,
+            "truncated": (next_off is not None) or (res["page_to"] < res["total_pages"]),
+        }
+        if res["thin_pages"]:
+            out["thin_pages"] = res["thin_pages"]
+            out["hint"] = (
+                "Some pages have little or no embedded text (CAD drawing or scan). "
+                "Use get_pdf_info, find_pdf_markups, or view_pdf_page to inspect visually."
+            )
+        return out
+
     size = target.stat().st_size
-    if size > 200_000:
-        return {"error": f"{path!r} is {size}B, over the 200KB read cap for this tool"}
+    if size > MAX_READ_TEXT_FILE_BYTES:
+        return {"error": f"{path!r} is {size:,}B, over the {MAX_READ_TEXT_FILE_BYTES:,}B text-read cap"}
     _log_read(model, "read_project_file", str(target), "EXTERNAL")
     try:
-        content = target.read_text(errors="replace")
-    except UnicodeDecodeError:
-        return {"error": f"{path!r} doesn't look like a text file"}
-    return {"content": content}
+        full = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return {"error": f"{path!r}: {e}"}
+    total_chars = len(full)
+    chunk = full[off : off + lim]
+    next_off = off + len(chunk) if (off + len(chunk)) < total_chars else None
+    return {
+        "content": chunk,
+        "total_chars": total_chars,
+        "offset": off,
+        "next_offset": next_off,
+        "truncated": next_off is not None,
+    }
 
 
 # Real image-vision tool, added 2026-10-12 (Devin: project-folder
@@ -439,9 +509,199 @@ def read_project_image(model: str, project_id: str, ns: str, path: str) -> dict:
     }
 
 
+def search_project_file(
+    model: str,
+    project_id: str,
+    ns: str,
+    path: str,
+    query: str,
+    max_matches: int = 20,
+) -> dict:
+    """Case-insensitive substring search inside a project text file or PDF."""
+    if not query or not str(query).strip():
+        return {"error": "query must be a non-empty string"}
+    try:
+        base = _linked_folder(project_id, ns)
+    except ValueError as e:
+        return {"error": str(e)}
+    target = _resolve_within(base, path)
+    if target is None:
+        return {"error": f"path {path!r} resolves outside the linked folder, refused"}
+    if not target.is_file():
+        return {"error": f"{path!r} is not a file"}
+    cap = max(1, min(50, _coerce_int(max_matches, 20) or 20))
+    q = str(query).strip()
+
+    if target.suffix.lower() == ".pdf":
+        size = target.stat().st_size
+        if size > MAX_PROJECT_PDF_BYTES:
+            return {"error": f"{path!r} is {size:,}B, over the {MAX_PROJECT_PDF_BYTES:,}B PDF cap"}
+        import pdf_view_core
+        try:
+            res = pdf_view_core.search_pdf_text(target, q, max_matches=cap)
+        except pdf_view_core.PdfViewError as e:
+            return {"error": f"{path!r}: {e}"}
+        _log_read(model, "search_project_file", str(target), "EXTERNAL")
+        return res
+
+    size = target.stat().st_size
+    if size > MAX_READ_TEXT_FILE_BYTES:
+        return {"error": f"{path!r} is {size:,}B, over the {MAX_READ_TEXT_FILE_BYTES:,}B text-search cap"}
+    _log_read(model, "search_project_file", str(target), "EXTERNAL")
+    try:
+        full = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return {"error": f"{path!r}: {e}"}
+    q_low = q.lower()
+    lines = full.splitlines()
+    matches = []
+    char_pos = 0
+    for idx, line in enumerate(lines, 1):
+        if q_low in line.lower():
+            lo = max(0, idx - 2)
+            hi = min(len(lines), idx + 1)
+            matches.append({
+                "line": idx,
+                "offset": char_pos,
+                "snippet": "\n".join(lines[lo:hi])[:400],
+            })
+            if len(matches) >= cap:
+                return {"total_lines": len(lines), "matches": matches, "truncated": True}
+        char_pos += len(line) + 1
+    return {"total_lines": len(lines), "matches": matches, "truncated": False}
+
+
+def get_pdf_info(model: str, project_id: str, ns: str, path: str) -> dict:
+    """Return PDF page count, sheet sizes in inches, and annotation counts (no image budget)."""
+    try:
+        base = _linked_folder(project_id, ns)
+    except ValueError as e:
+        return {"error": str(e)}
+    target = _resolve_within(base, path)
+    if target is None:
+        return {"error": f"path {path!r} resolves outside the linked folder, refused"}
+    if not target.is_file():
+        return {"error": f"{path!r} is not a file"}
+    if target.suffix.lower() != ".pdf":
+        return {"error": f"{path!r} is not a .pdf file"}
+    if target.stat().st_size > MAX_PROJECT_PDF_BYTES:
+        return {"error": f"{path!r} exceeds the {MAX_PROJECT_PDF_BYTES:,}B PDF cap"}
+    import pdf_view_core
+    try:
+        meta = pdf_view_core.get_pdf_metadata(target)
+    except pdf_view_core.PdfViewError as e:
+        return {"error": f"{path!r}: {e}"}
+    _log_read(model, "get_pdf_info", str(target), "EXTERNAL")
+    return meta
+
+
+def find_pdf_markups(
+    model: str,
+    project_id: str,
+    ns: str,
+    path: str,
+    color: str = "red",
+    pages: str = "all",
+    max_regions: int = 30,
+) -> dict:
+    """Find colored markup boxes and PDF annotations across pages (JSON only, zero image budget)."""
+    try:
+        base = _linked_folder(project_id, ns)
+    except ValueError as e:
+        return {"error": str(e)}
+    target = _resolve_within(base, path)
+    if target is None:
+        return {"error": f"path {path!r} resolves outside the linked folder, refused"}
+    if not target.is_file():
+        return {"error": f"{path!r} is not a file"}
+    if target.suffix.lower() != ".pdf":
+        return {"error": f"{path!r} is not a .pdf file"}
+    if target.stat().st_size > MAX_PROJECT_PDF_BYTES:
+        return {"error": f"{path!r} exceeds the {MAX_PROJECT_PDF_BYTES:,}B PDF cap"}
+    import pdf_view_core
+    cap = max(1, min(60, _coerce_int(max_regions, 30) or 30))
+    try:
+        res = pdf_view_core.find_pdf_markups(
+            target,
+            color=str(color or "red"),
+            pages=str(pages or "all"),
+            max_regions=cap,
+        )
+    except pdf_view_core.PdfViewError as e:
+        return {"error": f"{path!r}: {e}"}
+    _log_read(model, "find_pdf_markups", str(target), "EXTERNAL")
+    return res
+
+
+def view_pdf_page(
+    model: str,
+    project_id: str,
+    ns: str,
+    path: str,
+    page: int = 1,
+    region: list | str | None = None,
+) -> dict:
+    """Render one PDF page (or zoomed region=[x0,y0,x1,y1]) as an image for visual inspection."""
+    try:
+        base = _linked_folder(project_id, ns)
+    except ValueError as e:
+        return {"error": str(e)}
+    target = _resolve_within(base, path)
+    if target is None:
+        return {"error": f"path {path!r} resolves outside the linked folder, refused"}
+    if not target.is_file():
+        return {"error": f"{path!r} is not a file"}
+    if target.suffix.lower() != ".pdf":
+        return {"error": f"{path!r} is not a .pdf file"}
+    if target.stat().st_size > MAX_PROJECT_PDF_BYTES:
+        return {"error": f"{path!r} exceeds the {MAX_PROJECT_PDF_BYTES:,}B PDF cap"}
+
+    p = _coerce_int(page, 1)
+    if p is None or p < 1:
+        return {"error": f"invalid page number: {page!r}"}
+
+    parsed_region = region
+    if isinstance(region, str):
+        s = region.strip()
+        if not s:
+            parsed_region = None
+        else:
+            try:
+                parsed_region = json.loads(s)
+            except Exception:
+                return {"error": f"invalid region JSON: {region!r}"}
+
+    import pdf_view_core
+    try:
+        res = pdf_view_core.render_pdf_page(target, page=p, region=parsed_region)
+    except pdf_view_core.PdfViewError as e:
+        return {"error": f"{path!r}: {e}"}
+
+    raw = res["jpeg_bytes"]
+    try:
+        mime, width, height = validate_image_bytes(raw)
+    except ValueError as e:
+        return {"error": f"rendered page failed image validation -- {e}"}
+    _log_read(model, "view_pdf_page", f"{target}#page={p}", "EXTERNAL")
+    note = f"{path!r} page {res['page']}/{res['total_pages']} ({width}x{height} @ {res['dpi']} DPI"
+    if res["region"]:
+        note += f", crop={res['region']}"
+    note += ")"
+    return {
+        "images": [{"mime": mime, "data": base64.b64encode(raw).decode("ascii")}],
+        "note": note,
+        "page": res["page"],
+        "total_pages": res["total_pages"],
+        "dpi": res["dpi"],
+        "width": width,
+        "height": height,
+        "region": res["region"],
+    }
+
+
 # web_search: real internet search, added 2026-10-08 (Devin: "this web
 # chat needs to also be able to search online", explicit ask to compete
-# feature-for-feature with Grok/Claude's web search for internal Org use).
+# feature-for-feature with Grok/Claude's web search for internal MEG use).
 #
 # First attempt (plain urllib + regex against html.duckduckgo.com/html/)
 # got real-world bot-detected same day -- a repeat query from this same
@@ -790,12 +1050,12 @@ def web_search(model: str, query: str, max_results: int = 5) -> dict:
     return _copy.deepcopy(out)
 
 
-# Org/Leviathan instance (levi-webui, forked from webui 2026-09-14):
+# MEG/Leviathan instance (levi-webui, forked from webui 2026-09-14):
 # get_meter_stats/fossil_log/grep_project deliberately REMOVED from this
 # copy's TOOL_SCHEMAS/DISPATCH, not just left unwired -- grep_project's
 # real path root is the whole Cairn repo (Assumption default path="."),
 # which includes work/ (MILLPOND BEC case material, ledgers, everything).
-# Per the 2026-09-14 council (bard+gilfoyle+grok, unanimous): a Org pilot
+# Per the 2026-09-14 council (bard+gilfoyle+grok, unanimous): a MEG pilot
 # user must never get a tool that can read the harness's own repo, full
 # stop -- this isn't a per-request classify_path() gate, it's "don't hand
 # the tool out at all" on this instance. Functions themselves stay
@@ -841,12 +1101,16 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "read_project_file",
-            "description": "Read one file's real content from the current chat's linked local folder (text files under 200KB only). Cite the file name when you use its content.",
+            "description": "Read text from a file in the current chat's linked folder (supports text files of any size via offset/limit pagination, and reads PDF text directly by page range). Cite the file name when you use its content.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "project_id": {"type": "string", "description": "The current project's id"},
                     "path": {"type": "string", "description": "File path relative to the linked folder's root"},
+                    "offset": {"type": "integer", "description": "Character offset to start from (default 0)"},
+                    "limit": {"type": "integer", "description": "Max characters to return (default 60000, max 120000)"},
+                    "page_from": {"type": "integer", "description": "For .pdf files: first 1-based page to read (default 1)"},
+                    "page_to": {"type": "integer", "description": "For .pdf files: last 1-based page to read (default page_from + 9)"},
                 },
                 "required": ["project_id", "path"],
             },
@@ -855,8 +1119,79 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "search_project_file",
+            "description": "Search inside a large text file or PDF in the current chat's linked folder for a keyword or phrase. Returns matching line/page numbers, character offsets, and surrounding snippets.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "The current project's id"},
+                    "path": {"type": "string", "description": "File path relative to the linked folder's root"},
+                    "query": {"type": "string", "description": "Case-insensitive text to search for"},
+                    "max_matches": {"type": "integer", "description": "Max matches to return (1-50, default 20)"},
+                },
+                "required": ["project_id", "path", "query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_pdf_info",
+            "description": "Inspect a PDF's page count, sheet dimensions in inches, and PDF annotation counts (uses zero image budget). Call this first on large or engineering/CAD PDFs.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "The current project's id"},
+                    "path": {"type": "string", "description": "PDF file path relative to the linked folder's root"},
+                },
+                "required": ["project_id", "path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_pdf_markups",
+            "description": "Find colored markup boxes, callouts, and reviewer annotations across pages of a PDF (returns page numbers, normalized [x0,y0,x1,y1] bounding boxes, and any embedded text -- uses zero image budget). Pass returned bboxes into view_pdf_page(region=...) to zoom in and read small CAD notes clearly.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "The current project's id"},
+                    "path": {"type": "string", "description": "PDF file path relative to the linked folder's root"},
+                    "color": {"type": "string", "description": "Markup color to scan for: red, blue, green, yellow, orange, or any (default red)"},
+                    "pages": {"type": "string", "description": "Pages to scan: 'all' (scans every page for native PDF annotations and up to 80 pages for visual color scan), '3', '1-40', or '1,3,5' (default 'all')"},
+                    "max_regions": {"type": "integer", "description": "Max markup regions to return (1-60, default 30)"},
+                },
+                "required": ["project_id", "path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "view_pdf_page",
+            "description": "Render one page of a PDF (or a high-DPI zoomed crop using region=[x0,y0,x1,y1] in 0..1 normalized coordinates from find_pdf_markups) so you can visually SEE drawings, red boxes, callouts, and handwritten or small CAD notes.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "string", "description": "The current project's id"},
+                    "path": {"type": "string", "description": "PDF file path relative to the linked folder's root"},
+                    "page": {"type": "integer", "description": "1-based page number to render (default 1)"},
+                    "region": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "description": "Optional [x0, y0, x1, y1] crop box in normalized 0.0..1.0 top-left coordinates (from find_pdf_markups) to render zoomed in at high DPI.",
+                    },
+                },
+                "required": ["project_id", "path", "page"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_project_image",
-            "description": "Read one IMAGE file (PNG/JPEG/GIF/WEBP, under 8MB) from the current chat's linked local folder and actually SEE it -- use this instead of read_project_file for images (photos, screenshots, scanned pages saved as image files). Returns an error for non-image files; use read_project_file for those.",
+            "description": "Read one IMAGE file (PNG/JPEG/GIF/WEBP, under 50MB) from the current chat's linked local folder and actually SEE it -- use this instead of read_project_file for images (photos, screenshots, scanned pages saved as image files). For PDFs, use view_pdf_page instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -914,6 +1249,10 @@ TOOL_SCHEMAS = [
 DISPATCH = {
     "list_project_folder": list_project_folder,
     "read_project_file": read_project_file,
+    "search_project_file": search_project_file,
+    "get_pdf_info": get_pdf_info,
+    "find_pdf_markups": find_pdf_markups,
+    "view_pdf_page": view_pdf_page,
     "read_project_image": read_project_image,
     "web_search": web_search,
     "generate_qr_code": generate_qr_code,
@@ -929,7 +1268,15 @@ DISPATCH = {
 # class the 2026-09-14 isolation fix fixed for conversations/uploads --
 # see _linked_folder's own 2026-10-08 bugfix comment for the real
 # incident this closes.
-_NEEDS_NS = {"list_project_folder", "read_project_file", "read_project_image"}
+_NEEDS_NS = {
+    "list_project_folder",
+    "read_project_file",
+    "search_project_file",
+    "get_pdf_info",
+    "find_pdf_markups",
+    "view_pdf_page",
+    "read_project_image",
+}
 
 
 # Sage-MCP wiring (2026-10-20, Devin: Caroline/Sara doing real Sage 100
@@ -1148,7 +1495,7 @@ def sage_similar_past_queries(model: str, ns: str | None = None, database: str =
     return {"result": result}
 
 
-# Real incident 2026-10-27: traced every evan Sage failure in the
+# Real incident 2026-10-27: traced every djmartin Sage failure in the
 # query log and found the actual pattern -- it is almost never "described
 # a table, then guessed a wrong column on it." It is "queried a table that
 # was NEVER described (or even listed) this turn at all" -- either a real
@@ -1217,7 +1564,7 @@ def sage_run_query(model: str, ns: str | None = None, database: str = "", sql: s
     return {"result": result}
 
 
-# "(Org runs Sage 100 Premium 2025)" in every description, per Devin
+# "(MEG runs Sage 100 Premium 2025)" in every description, per Devin
 # 2026-10-20 -- grounds the model's answers in the real product version
 # instead of generic "standard Sage 100" guesses that may not match this
 # specific edition's schema/feature set.
@@ -1597,7 +1944,7 @@ def wrike_download_attachment(model: str, ns: str | None = None, task_id: str = 
 
 
 # Reused directly from the canonical module (not hand-duplicated like
-# SAGE_TOOL_SCHEMAS above) -- no Org-specific framing divergence needed yet,
+# SAGE_TOOL_SCHEMAS above) -- no MEG-specific framing divergence needed yet,
 # so one real source of truth beats a second copy that can drift.
 WRIKE_TOOL_SCHEMAS = [
     {"type": "function", "function": t} for t in _wrike_mod.TOOLS
@@ -1641,8 +1988,44 @@ OFFICE_DOCS_ALLOWLIST_PATH = OFFICE_DOCS_DIR / "office_docs_allowlist.json"
 _OFFICE_CAPS = {
     "spreadsheet": {"max_sheets": 10, "max_cols": 40, "max_rows": 500, "max_cell": 500},
     "document": {"max_sections": 30, "max_heading": 150, "max_body": 3000},
-    "presentation": {"max_slides": 40, "max_bullets": 10, "max_title": 120, "max_bullet": 200},
+    "presentation": {
+        "max_slides": 40, "max_bullets": 10, "max_title": 120, "max_bullet": 200,
+        "max_notes": 2000,
+        # 2026-12-01, Devin: "competition and incentive to use our AI over
+        # big box AI" -- v1 was text-only bullets, no images/charts/tables/
+        # custom layouts. Caps below reuse the same image gate already
+        # proven for read_project_image/paste (validate_image_bytes --
+        # magic-byte + header-dimension check, no decode) rather than
+        # inventing a second one.
+        "max_image_bytes": 8_000_000,
+        "max_table_rows": 20, "max_table_cols": 10, "max_table_cell": 300,
+        "max_chart_categories": 20, "max_chart_series": 6, "max_series_name": 60,
+    },
+    # 2026-12-01, Devin: "are you able to edit powerpoints as well if i gave
+    # you one?" -- read_presentation/edit_presentation below, same project-
+    # folder input contract as merge_pdfs/edit_pdf_pages/stamp_pdf (no
+    # generic non-image paste-a-file feature exists, so project_id+path is
+    # the one real way a user hands over an existing binary document).
+    "presentation_edit": {
+        "max_ops": 20, "max_replace_old": 300, "max_replace_new": 300,
+        "max_include_images": 10,
+    },
 }
+# 16:9 widescreen -- python-pptx's bare Presentation() defaults to legacy
+# 4:3; every current PowerPoint/Keynote/Google Slides template is 16:9, so
+# the old default read as dated next to actual big-box output.
+_PRES_W_IN, _PRES_H_IN = 13.333, 7.5
+# 2026-12-01, Devin: "this is super basic..." (real deck: 4 slides, every
+# one a bare title + black-on-white bullets, default python-pptx look).
+# The tool already supports images/charts/tables, but a model asked for a
+# plain "make me a presentation" has no reason to reach for those on
+# content that's just prose bullets -- so EVERY deck needs a baseline
+# visual treatment that doesn't depend on the model asking for it: a
+# colored title slide and a colored title+accent-rule on every other
+# slide, on by default (overridable via theme_color), not opt-in.
+_DEFAULT_THEME_COLOR = "1F4E79"  # professional navy, readable as white-on-color and color-on-white both
+_HEX_COLOR_RE = re.compile(r"^[0-9A-Fa-f]{6}$")
+MAX_PROJECT_PPTX_BYTES = 50_000_000  # same bound as MAX_PROJECT_PDF_BYTES/MAX_PROJECT_IMAGE_BYTES
 
 
 def _office_docs_allowed(ns: str | None) -> bool:
@@ -1829,8 +2212,260 @@ def create_document(model: str, ns: str | None = None, title: str = "", sections
     return {"result": result}
 
 
-def create_presentation(model: str, ns: str | None = None, title: str = "", slides: list | None = None,
+def _pptx_slide_geometry(deck) -> dict:
+    """Content-box geometry derived from the DECK'S OWN current
+    dimensions (not a fixed 16:9 assumption) -- shared by fresh decks
+    (create_presentation, always 16:9) and edited existing decks
+    (edit_presentation's add_slide op, whatever size the uploaded file
+    already is), so appended slides never overflow a non-widescreen
+    template."""
+    w_in, h_in = deck.slide_width / 914400, deck.slide_height / 914400
+    margin_in, gap_in, top_in = 0.5, 0.3, 1.6
+    height_in = max((h_in - 0.4) - top_in, 0.5)
+    full_w_in = max(w_in - 2 * margin_in, 0.5)
+    half_w_in = max((full_w_in - gap_in) / 2, 0.5)
+    return {"margin": margin_in, "gap": gap_in, "top": top_in, "height": height_in,
+            "full_w": full_w_in, "half_w": half_w_in}
+
+
+def _pptx_fit_image(iw, ih, max_w_in, max_h_in):
+    # Preserve aspect ratio inside a max_w x max_h inch box -- scale by
+    # whichever dimension the image's own ratio hits first.
+    scale = min(max_w_in / iw, max_h_in / ih)
+    return iw * scale, ih * scale
+
+
+def _pptx_add_bullets(text_frame, bullets, max_bullet_len):
+    text_frame.text = str(bullets[0])[:max_bullet_len] if bullets else ""
+    for b in bullets[1:]:
+        p = text_frame.add_paragraph()
+        p.text = str(b)[:max_bullet_len]
+
+
+def _normalize_pptx_slide(sl: dict) -> dict:
+    """Weak-model tool-calling schema slip, confirmed real 2026-12-01
+    (real conversation, real stored tool-call args): a table's/chart's
+    own sub-fields (headers/rows, categories/series) sent FLATTENED
+    directly on the slide dict instead of nested under a 'table'/
+    'chart' key. sl.get('table') and sl.get('chart') both read as
+    None, the slide falls through to the plain-bullet branch with an
+    empty bullets list too (no 'bullets' key either), and renders as a
+    completely BLANK slide -- title and accent bar, nothing else --
+    with NO error anywhere in the pipeline, the worst possible failure
+    shape (silent content loss, not a loud rejection). Confirmed via a
+    direct render of the real deck this produced (a genuinely empty
+    'Architecture Specifications' slide) and reproduced in isolation.
+
+    Recovers the model's real intent rather than rejecting it: if
+    'table' is absent but 'headers' and 'rows' are present directly on
+    sl, wrap them; same for 'chart' with 'categories'/'series'. Never
+    touches an already-correctly-nested table/chart."""
+    sl = dict(sl)
+    if not sl.get("table") and isinstance(sl.get("headers"), list) and isinstance(sl.get("rows"), list):
+        sl["table"] = {"headers": sl.pop("headers"), "rows": sl.pop("rows")}
+    if not sl.get("chart") and isinstance(sl.get("categories"), list) and isinstance(sl.get("series"), dict):
+        sl["chart"] = {"categories": sl.pop("categories"), "series": sl.pop("series")}
+    return sl
+
+
+def _validate_pptx_slide(sl: dict, caps: dict):
+    """One slide spec -> (error_string_or_None, prepared_asset_dict).
+    Shared by create_presentation's per-slide loop and edit_presentation's
+    add_slide op so both enforce identical caps from one place."""
+    import base64 as _b64
+    label = sl.get("title", "?")
+    bullets = sl.get("bullets") or []
+    if len(bullets) > caps["max_bullets"]:
+        return f"slide {label!r} has {len(bullets)} bullets, exceeds max {caps['max_bullets']}", None
+    if len(str(sl.get("title", ""))) > caps["max_title"]:
+        return f"a slide title exceeds {caps['max_title']} chars", None
+    for b in bullets:
+        if len(str(b)) > caps["max_bullet"]:
+            return f"a bullet in slide {label!r} exceeds {caps['max_bullet']} chars", None
+    notes = sl.get("notes") or ""
+    if len(str(notes)) > caps["max_notes"]:
+        return f"slide {label!r} speaker notes exceed {caps['max_notes']} chars", None
+
+    image_bytes = image_mime = image_dims = None
+    image_b64 = sl.get("image_b64")
+    if image_b64:
+        try:
+            raw = _b64.b64decode(image_b64, validate=True)
+        except Exception:
+            return f"slide {label!r} image_b64 is not valid base64", None
+        if len(raw) > caps["max_image_bytes"]:
+            return f"slide {label!r} image is {len(raw):,} bytes, over the {caps['max_image_bytes']:,}-byte cap", None
+        try:
+            image_mime, iw, ih = validate_image_bytes(raw)
+        except ValueError as e:
+            return f"slide {label!r} image failed validation -- {e}", None
+        image_bytes, image_dims = raw, (iw, ih)
+
+    table = sl.get("table")
+    if table:
+        headers, rows = table.get("headers") or [], table.get("rows") or []
+        if not headers or not rows:
+            return f"slide {label!r} table needs both headers and rows", None
+        if len(headers) > caps["max_table_cols"]:
+            return f"slide {label!r} table has {len(headers)} columns, exceeds max {caps['max_table_cols']}", None
+        if len(rows) > caps["max_table_rows"]:
+            return f"slide {label!r} table has {len(rows)} rows, exceeds max {caps['max_table_rows']}", None
+        for row in rows:
+            if len(row) != len(headers):
+                return f"slide {label!r} table row has {len(row)} cells, headers has {len(headers)}", None
+            for cell in row:
+                if len(str(cell)) > caps["max_table_cell"]:
+                    return f"slide {label!r} table cell exceeds {caps['max_table_cell']} chars", None
+
+    chart = sl.get("chart")
+    if chart:
+        if table:
+            return f"slide {label!r} cannot have both a table and a chart -- use two slides", None
+        categories, series = chart.get("categories") or [], chart.get("series") or {}
+        if not categories or not series:
+            return f"slide {label!r} chart needs both categories and series", None
+        if len(categories) > caps["max_chart_categories"]:
+            return f"slide {label!r} chart has {len(categories)} categories, exceeds max {caps['max_chart_categories']}", None
+        if len(series) > caps["max_chart_series"]:
+            return f"slide {label!r} chart has {len(series)} series, exceeds max {caps['max_chart_series']}", None
+        for name, values in series.items():
+            if len(str(name)) > caps["max_series_name"]:
+                return f"slide {label!r} chart series {name!r} exceeds {caps['max_series_name']} chars", None
+            if len(values) != len(categories):
+                return f"slide {label!r} chart series {name!r} has {len(values)} values, needs {len(categories)} (one per category)", None
+            for v in values:
+                try:
+                    float(v)
+                except (TypeError, ValueError):
+                    return f"slide {label!r} chart series {name!r} has a non-numeric value {v!r}", None
+
+    return None, {"image_bytes": image_bytes, "image_mime": image_mime, "image_dims": image_dims}
+
+
+def _style_pptx_title(shape, rgb, bold=True, size_pt=None):
+    """Recolor/rebold every run in a title's text frame -- `.text =`
+    creates one run per paragraph, so this reaches it without assuming
+    run count beyond that."""
+    from pptx.util import Pt
+    for para in shape.text_frame.paragraphs:
+        for run in para.runs:
+            run.font.color.rgb = rgb
+            run.font.bold = bold
+            if size_pt:
+                run.font.size = Pt(size_pt)
+
+
+def _add_pptx_accent_bar(slide, geo, rgb):
+    """Thin colored rule just under the title, the one default-template
+    touch every non-title slide gets when a theme color is active --
+    cheap, never collides with title/content geometry (sits in the gap
+    between the title block and content_top)."""
+    from pptx.util import Inches, Pt
+    from pptx.enum.shapes import MSO_SHAPE
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(geo["margin"]), Inches(geo["top"] - 0.22),
+                                  Inches(geo["full_w"]), Pt(3))
+    bar.fill.solid()
+    bar.fill.fore_color.rgb = rgb
+    bar.line.fill.background()
+    bar.shadow.inherit = False
+
+
+def _build_pptx_slide(deck, bullet_layout, content_layout, sl: dict, asset: dict, caps: dict, theme_color_rgb=None):
+    """Appends one slide to `deck` per the validated spec `sl`/`asset`
+    (see _validate_pptx_slide). Shared by create_presentation and
+    edit_presentation's add_slide op -- an added slide always inherits
+    the TARGET deck's own layouts/theme, which is exactly right for
+    appending to someone's existing branded template.
+
+    theme_color_rgb is None when appending to an uploaded deck (never
+    impose a new color scheme on someone else's existing branded file)
+    and an RGBColor when called from create_presentation (always set,
+    default or caller-chosen) -- only then does the title get recolored
+    and the accent bar get drawn."""
+    import io
+    from pptx.util import Inches
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+
+    geo = _pptx_slide_geometry(deck)
+    label = str(sl.get("title", ""))[:caps["max_title"]]
+    bullets = sl.get("bullets") or []
+    table, chart, notes = sl.get("table"), sl.get("chart"), sl.get("notes") or ""
+    has_image = asset["image_bytes"] is not None
+
+    if not has_image and not table and not chart:
+        slide = deck.slides.add_slide(bullet_layout)
+        slide.shapes.title.text = label
+        _pptx_add_bullets(slide.placeholders[1].text_frame, bullets, caps["max_bullet"])
+    else:
+        slide = deck.slides.add_slide(content_layout)
+        slide.shapes.title.text = label
+        if chart:
+            chart_data = CategoryChartData()
+            chart_data.categories = [str(c) for c in chart["categories"]]
+            for name, values in chart["series"].items():
+                chart_data.add_series(str(name)[:caps["max_series_name"]], [float(v) for v in values])
+            slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(geo["margin"]), Inches(geo["top"]),
+                                    Inches(geo["full_w"]), Inches(geo["height"]), chart_data)
+        elif table:
+            headers, rows = table["headers"], table["rows"]
+            tbl = slide.shapes.add_table(len(rows) + 1, len(headers), Inches(geo["margin"]), Inches(geo["top"]),
+                                          Inches(geo["full_w"]), Inches(geo["height"])).table
+            for c, h in enumerate(headers):
+                tbl.cell(0, c).text = str(h)[:caps["max_table_cell"]]
+            for r, row in enumerate(rows, start=1):
+                for c, cell in enumerate(row):
+                    tbl.cell(r, c).text = str(cell)[:caps["max_table_cell"]]
+        elif has_image and bullets:
+            # Two-content laid out by hand (textbox + picture), not the
+            # layout's own placeholders -- placeholder indices/types for
+            # "Two Content" vary by template, not worth depending on.
+            box = slide.shapes.add_textbox(Inches(geo["margin"]), Inches(geo["top"]), Inches(geo["half_w"]), Inches(geo["height"]))
+            _pptx_add_bullets(box.text_frame, bullets, caps["max_bullet"])
+            w_in, h_in = _pptx_fit_image(*asset["image_dims"], geo["half_w"], geo["height"])
+            img_left_in = geo["margin"] + geo["half_w"] + geo["gap"]
+            slide.shapes.add_picture(io.BytesIO(asset["image_bytes"]), Inches(img_left_in), Inches(geo["top"]),
+                                      width=Inches(w_in), height=Inches(h_in))
+        elif has_image:
+            w_in, h_in = _pptx_fit_image(*asset["image_dims"], geo["full_w"], geo["height"])
+            img_left_in = geo["margin"] + (geo["full_w"] - w_in) / 2
+            slide.shapes.add_picture(io.BytesIO(asset["image_bytes"]), Inches(img_left_in), Inches(geo["top"]),
+                                      width=Inches(w_in), height=Inches(h_in))
+
+    if theme_color_rgb is not None:
+        _style_pptx_title(slide.shapes.title, theme_color_rgb)
+        _add_pptx_accent_bar(slide, geo, theme_color_rgb)
+    if notes:
+        slide.notes_slide.notes_text_frame.text = str(notes)[:caps["max_notes"]]
+    return slide
+
+
+def create_presentation(model: str, ns: str | None = None, title: str = "", subtitle: str = "",
+                         slides: list | None = None, theme_color: str = "",
                          conv_id: str | None = None, library_project_id: str | None = None) -> dict:
+    """2026-12-01, Devin: v1 was text-only bullets, no images/charts/
+    tables/custom layouts -- "we need some competition and incentive to
+    use our AI over big box AI". Adds image_b64 (same validate_image_bytes
+    magic-byte+dimension gate already proven for read_project_image/paste,
+    no new decode path invented), a table, and a bar chart per slide, plus
+    speaker notes and a 16:9 deck. A slide with none of those still gets
+    the exact v1 bullet layout -- no behavior change for existing callers.
+    One content kind (table XOR chart) per slide; image can combine with
+    bullets (two-content) or stand alone, keeps slide composition sane
+    without a full layout-engine. Per-slide validation/build is shared
+    with edit_presentation's add_slide op via _validate_pptx_slide/
+    _build_pptx_slide -- one place enforces the caps, not two that can
+    drift apart.
+
+    Same day, same deck, next real complaint: "this is super basic" --
+    a real 4-slide bullets-only deck came back plain black-on-white,
+    because nothing applies ANY visual treatment unless the model
+    explicitly asks for one (images/charts/tables), and a plain "make me
+    a presentation" on prose content has no reason to reach for those.
+    theme_color now defaults ON (_DEFAULT_THEME_COLOR) instead of opt-in
+    -- every deck gets a colored title slide plus a colored title/accent
+    rule on every other slide, with zero required caller effort; still
+    overridable, and subtitle is new/optional for the title slide."""
     if not ns:
         return {"result": "Error: create_presentation requires a real identity namespace, none provided"}
     slides = slides or []
@@ -1839,33 +2474,48 @@ def create_presentation(model: str, ns: str | None = None, title: str = "", slid
         return {"result": "Error: at least one slide is required"}
     if len(slides) > caps["max_slides"]:
         return {"result": f"Error: {len(slides)} slides exceeds the max of {caps['max_slides']}"}
-    for sl in slides:
-        bullets = sl.get("bullets") or []
-        if len(bullets) > caps["max_bullets"]:
-            return {"result": f"Error: slide {sl.get('title', '?')!r} has {len(bullets)} bullets, exceeds max {caps['max_bullets']}"}
-        if len(str(sl.get("title", ""))) > caps["max_title"]:
-            return {"result": f"Error: a slide title exceeds {caps['max_title']} chars"}
-        for b in bullets:
-            if len(str(b)) > caps["max_bullet"]:
-                return {"result": f"Error: a bullet in slide {sl.get('title', '?')!r} exceeds {caps['max_bullet']} chars"}
+    theme_hex = (theme_color or _DEFAULT_THEME_COLOR).lstrip("#")
+    if not _HEX_COLOR_RE.match(theme_hex):
+        return {"result": f"Error: theme_color {theme_color!r} is not a 6-digit hex color"}
+    if len(subtitle) > caps["max_title"]:
+        return {"result": f"Error: subtitle exceeds {caps['max_title']} chars"}
 
-    import pptx
-    deck = pptx.Presentation()
-    title_layout = deck.slide_layouts[0]
-    s0 = deck.slides.add_slide(title_layout)
-    s0.shapes.title.text = (title or "Presentation")[:caps["max_title"]]
-    bullet_layout = deck.slide_layouts[1]
+    slides = [_normalize_pptx_slide(sl) for sl in slides]
+    prepared = []
     for sl in slides:
-        slide = deck.slides.add_slide(bullet_layout)
-        slide.shapes.title.text = str(sl.get("title", ""))[:caps["max_title"]]
-        body = slide.placeholders[1].text_frame
-        bullets = sl.get("bullets") or []
-        body.text = str(bullets[0])[:caps["max_bullet"]] if bullets else ""
-        for b in bullets[1:]:
-            p = body.add_paragraph()
-            p.text = str(b)[:caps["max_bullet"]]
+        err, asset = _validate_pptx_slide(sl, caps)
+        if err:
+            return {"result": f"Error: {err}"}
+        prepared.append(asset)
 
     import io
+    import pptx
+    from pptx.util import Inches
+    from pptx.dml.color import RGBColor
+
+    theme_rgb = RGBColor.from_string(theme_hex)
+    deck = pptx.Presentation()
+    deck.slide_width = Inches(_PRES_W_IN)
+    deck.slide_height = Inches(_PRES_H_IN)
+    title_layout = deck.slide_layouts[0]
+    bullet_layout = deck.slide_layouts[1]
+    # "Title Only" -- blank canvas below the title, used for anything
+    # beyond plain bullets so placeholder indices/types that vary by
+    # template (e.g. "Two Content"'s own placeholders) never bite.
+    content_layout = deck.slide_layouts[5]
+
+    s0 = deck.slides.add_slide(title_layout)
+    s0.shapes.title.text = (title or "Presentation")[:caps["max_title"]]
+    s0.background.fill.solid()
+    s0.background.fill.fore_color.rgb = theme_rgb
+    _style_pptx_title(s0.shapes.title, RGBColor(0xFF, 0xFF, 0xFF), bold=True, size_pt=40)
+    if subtitle and len(s0.placeholders) > 1:
+        s0.placeholders[1].text_frame.text = subtitle[:caps["max_title"]]
+        _style_pptx_title(s0.placeholders[1], RGBColor(0xD9, 0xD9, 0xD9), bold=False, size_pt=20)
+
+    for sl, asset in zip(slides, prepared):
+        _build_pptx_slide(deck, bullet_layout, content_layout, sl, asset, caps, theme_color_rgb=theme_rgb)
+
     buf = io.BytesIO()
     deck.save(buf)
     data = buf.getvalue()
@@ -1874,6 +2524,376 @@ def create_presentation(model: str, ns: str | None = None, title: str = "", slid
     result = f"Real file ready: {fname} ({len(data):,} bytes, {len(slides)} slide(s)). Library link (personal, no expiry, only works for your own account): {url}"
     _log_office_doc(model, ns, "create_presentation", fname, result)
     return {"result": result}
+
+
+# ---------- Read/edit an EXISTING .pptx, 2026-12-01 ---------------------
+# Devin, live: "are you able to edit powerpoints as well if i gave you
+# one?" -- true until now (read_project_file is text-only and chokes on
+# the binary zip; no project-folder-pptx path existed at all). Same
+# input contract as merge_pdfs/edit_pdf_pages/stamp_pdf above: project_id
+# + a path in that project's linked folder, since there is no generic
+# non-image paste-a-file feature to fall back to (only images get that).
+#
+# Scoping note, told plainly, not silently narrowed: text replace is
+# run-merge-aware (ports the exact normalize_runs/replace_in_text_frame
+# logic from the powerpoint skill's pptx_edit.py, already covered by that
+# skill's own test suite) but a match spanning genuinely differently-
+# formatted runs still falls back to the first run's formatting, same
+# documented caveat as the skill. Image swap-in-place, hyperlinks,
+# per-shape chart data surgery, and footer/slide-number placeholders are
+# NOT implemented here -- add_slide (via the same builder as
+# create_presentation) covers the "put a new image/chart/table in" case
+# instead. duplicate_slide refuses a slide containing a chart (a chart
+# relationship embeds its own XLSX workbook part; cloning that reliably
+# isn't supported -- same refusal the skill makes, not a new limitation).
+def _read_project_pptx(project_id: str, ns: str, path: str) -> bytes:
+    """Shared project-folder .pptx read for read_presentation/
+    edit_presentation -- same traversal/size discipline as
+    _read_project_pdf. Raises ValueError, never returns a bare dict, so
+    callers uniformly wrap it."""
+    try:
+        base = _linked_folder(project_id, ns)
+    except ValueError as e:
+        raise ValueError(str(e)) from e
+    target = _resolve_within(base, path)
+    if target is None:
+        raise ValueError(f"path {path!r} resolves outside the linked folder, refused")
+    if not target.is_file():
+        raise ValueError(f"{path!r} is not a file")
+    raw = target.read_bytes()
+    if len(raw) > MAX_PROJECT_PPTX_BYTES:
+        raise ValueError(f"{path!r} is {len(raw):,}B, over the {MAX_PROJECT_PPTX_BYTES:,}B cap")
+    return raw
+
+
+def _pptx_chart_data(chart) -> dict:
+    categories = [str(c) for c in chart.plots[0].categories]
+    series = {}
+    for plot in chart.plots:
+        for s in plot.series:
+            try:
+                name = s.name
+            except (AttributeError, KeyError):
+                name = ""
+            series[name] = list(s.values)
+    title = None
+    if chart.has_title:
+        try:
+            title = chart.chart_title.text_frame.text
+        except Exception:
+            title = None
+    return {"title": title, "categories": categories, "series": series}
+
+
+def read_presentation(model: str, ns: str | None = None, project_id: str = "", path: str = "",
+                       include_images: bool = False, conv_id: str | None = None,
+                       library_project_id: str | None = None) -> dict:
+    if not ns:
+        return {"error": "read_presentation requires a real identity namespace, none provided"}
+    if not project_id or not path:
+        return {"error": "project_id and path are both required"}
+    try:
+        raw = _read_project_pptx(project_id, ns, path)
+    except ValueError as e:
+        _log_office_doc(model, ns, "read_presentation", path, f"Error: {e}")
+        return {"error": str(e)}
+
+    import pptx
+    import io as _io
+    try:
+        deck = pptx.Presentation(_io.BytesIO(raw))
+    except Exception as e:
+        _log_office_doc(model, ns, "read_presentation", path, f"Error: not a readable .pptx -- {e}")
+        return {"error": f"{path!r} is not a readable .pptx file -- {e}"}
+
+    cap_images = _OFFICE_CAPS["presentation_edit"]["max_include_images"]
+    images_out, images_seen, images_skipped = [], 0, 0
+    slides_out = []
+    for i, slide in enumerate(deck.slides):
+        texts, tables, charts = [], [], []
+        for shape in slide.shapes:
+            if shape.has_text_frame and shape.text_frame.text.strip():
+                texts.append(shape.text_frame.text)
+            if shape.has_table:
+                tables.append([[cell.text for cell in row.cells] for row in shape.table.rows])
+            if shape.has_chart:
+                charts.append(_pptx_chart_data(shape.chart))
+            if shape.shape_type == 13 and include_images:  # MSO_SHAPE_TYPE.PICTURE == 13
+                images_seen += 1
+                if len(images_out) >= cap_images:
+                    images_skipped += 1
+                    continue
+                try:
+                    img = shape.image
+                    validate_image_bytes(img.blob)  # same magic-byte gate as every other image path
+                    images_out.append({"slide": i, "mime": img.content_type,
+                                        "data": base64.b64encode(img.blob).decode("ascii")})
+                except Exception:
+                    images_skipped += 1  # not a format we can safely show (e.g. WMF/EMF) -- skip, don't fail the read
+        slides_out.append({
+            "index": i,
+            "layout": slide.slide_layout.name,
+            "texts": texts,
+            "tables": tables,
+            "charts": charts,
+            "image_count": sum(1 for sh in slide.shapes if sh.shape_type == 13),
+            "notes": slide.notes_slide.notes_text_frame.text if slide.has_notes_slide else None,
+        })
+
+    _log_office_doc(model, ns, "read_presentation", path, "ok")
+    out = {
+        "slide_count": len(slides_out),
+        "slide_size_inches": [round(deck.slide_width / 914400, 3), round(deck.slide_height / 914400, 3)],
+        "slides": slides_out,
+    }
+    if include_images:
+        out["images"] = images_out
+        if images_skipped:
+            out["note"] = f"{images_skipped} of {images_seen} image(s) not included (over the {cap_images}-image cap, or not a displayable format)"
+    return out
+
+
+def _pptx_run_format_key(r):
+    from pptx.oxml.ns import qn
+    rPr = r.find(qn("a:rPr"))
+    if rPr is None:
+        return None
+    from lxml import etree
+    return etree.tostring(rPr)
+
+
+def _pptx_normalize_runs(para):
+    """Merge adjacent runs whose formatting is byte-identical -- PowerPoint
+    splits paragraph text into runs at spell-check/edit boundaries even
+    with no formatting change; ported verbatim from the powerpoint skill's
+    pptx_edit.py (already covered by that skill's test suite)."""
+    runs = list(para.runs)
+    i = 0
+    while i + 1 < len(runs):
+        a, b = runs[i], runs[i + 1]
+        if _pptx_run_format_key(a._r) == _pptx_run_format_key(b._r) and a._r.getnext() is b._r:
+            a.text = a.text + b.text
+            b._r.getparent().remove(b._r)
+            runs.pop(i + 1)
+        else:
+            i += 1
+
+
+def _pptx_replace_in_text_frame(text_frame, old, new) -> int:
+    count = 0
+    for para in text_frame.paragraphs:
+        joined = "".join(run.text for run in para.runs)
+        if old not in joined:
+            continue
+        if not any(old in run.text for run in para.runs):
+            _pptx_normalize_runs(para)
+        if any(old in run.text for run in para.runs):
+            for run in para.runs:
+                if old in run.text:
+                    count += run.text.count(old)
+                    run.text = run.text.replace(old, new)
+        else:
+            # Match spans genuinely differently-formatted runs -- rewrite
+            # the paragraph, keeping only the first run's formatting
+            # (documented caveat, same as the skill).
+            joined = "".join(run.text for run in para.runs)
+            count += joined.count(old)
+            first = para.runs[0]
+            first.text = joined.replace(old, new)
+            for run in para.runs[1:]:
+                run._r.getparent().remove(run._r)
+    return count
+
+
+def _pptx_iter_text_frames(slide):
+    for shape in slide.shapes:
+        if shape.has_text_frame:
+            yield shape.text_frame
+        if shape.has_table:
+            for row in shape.table.rows:
+                for cell in row.cells:
+                    yield cell.text_frame
+    if slide.has_notes_slide:
+        yield slide.notes_slide.notes_text_frame
+
+
+def _pptx_replace_text_all(deck, old, new) -> int:
+    total = 0
+    for slide in deck.slides:
+        for tf in _pptx_iter_text_frames(slide):
+            total += _pptx_replace_in_text_frame(tf, old, new)
+    return total
+
+
+def _pptx_remove_slide(deck, index: int):
+    sld_id_lst = deck.slides._sldIdLst
+    ids = list(sld_id_lst)
+    if not 0 <= index < len(ids):
+        raise ValueError(f"slide index {index} out of range (deck has {len(ids)} slides)")
+    slide_id = ids[index]
+    rid = slide_id.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+    deck.part.drop_rel(rid)
+    sld_id_lst.remove(slide_id)
+
+
+def _pptx_move_slide(deck, src: int, dst: int):
+    sld_id_lst = deck.slides._sldIdLst
+    ids = list(sld_id_lst)
+    n = len(ids)
+    if not 0 <= src < n or not 0 <= dst < n:
+        raise ValueError(f"slide index out of range (deck has {n} slides)")
+    element = ids[src]
+    sld_id_lst.remove(element)
+    sld_id_lst.insert(dst, element)
+
+
+def _pptx_duplicate_slide(deck, index: int) -> int:
+    """Append an independent deep copy of slide `index`. Ported from the
+    powerpoint skill's pptx_edit.py (its own test suite covers this).
+    Refuses a slide containing a chart -- a chart relationship embeds a
+    separate XLSX workbook part that cannot be cloned reliably."""
+    import copy
+    r_embed = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    n = len(deck.slides._sldIdLst)
+    if not 0 <= index < n:
+        raise ValueError(f"slide index {index} out of range (deck has {n} slides)")
+    source = deck.slides[index]
+    if any(sh.has_chart for sh in source.shapes):
+        raise ValueError(f"slide {index} contains a chart -- duplicating chart slides is not "
+                          f"supported (the chart embeds a workbook part that can't be cloned safely)")
+
+    dest = deck.slides.add_slide(source.slide_layout)
+    for shape in list(dest.shapes):
+        shape._element.getparent().remove(shape._element)
+    for shape in source.shapes:
+        dest.shapes._spTree.append(copy.deepcopy(shape._element))
+
+    rid_map = {}
+    for rel in list(source.part.rels.values()):
+        if rel.reltype.endswith(("/slideLayout", "/notesSlide")):
+            continue
+        if rel.is_external:
+            new_rid = dest.part.rels.get_or_add_ext_rel(rel.reltype, rel.target_ref)
+        else:
+            new_rid = dest.part.relate_to(rel.target_part, rel.reltype)
+        rid_map[rel.rId] = new_rid
+    for el in dest.shapes._spTree.iter():
+        for attr, val in el.attrib.items():
+            if attr.startswith(r_embed) and val in rid_map:
+                el.set(attr, rid_map[val])
+
+    if source.has_notes_slide:
+        dest.notes_slide.notes_text_frame.text = source.notes_slide.notes_text_frame.text
+    return len(deck.slides._sldIdLst) - 1
+
+
+def _pptx_set_background(slide, hex_color: str):
+    from pptx.dml.color import RGBColor
+    if not _HEX_COLOR_RE.match(hex_color or ""):
+        raise ValueError(f"{hex_color!r} is not a 6-digit hex color")
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = RGBColor.from_string(hex_color)
+
+
+def edit_presentation(model: str, ns: str | None = None, project_id: str = "", path: str = "",
+                       ops: list | None = None, filename: str = "", conv_id: str | None = None,
+                       library_project_id: str | None = None) -> dict:
+    if not ns:
+        return {"result": "Error: edit_presentation requires a real identity namespace, none provided"}
+    if not project_id or not path:
+        return {"result": "Error: project_id and path are both required"}
+    ops = ops or []
+    if not ops:
+        return {"result": "Error: at least one op is required"}
+    edit_caps = _OFFICE_CAPS["presentation_edit"]
+    if len(ops) > edit_caps["max_ops"]:
+        return {"result": f"Error: {len(ops)} ops exceeds the max of {edit_caps['max_ops']}"}
+
+    try:
+        raw = _read_project_pptx(project_id, ns, path)
+    except ValueError as e:
+        return {"result": f"Error: {e}"}
+
+    import io
+    import pptx
+    try:
+        deck = pptx.Presentation(io.BytesIO(raw))
+    except Exception as e:
+        return {"result": f"Error: {path!r} is not a readable .pptx file -- {e}"}
+
+    pres_caps = _OFFICE_CAPS["presentation"]
+    bullet_layout = deck.slide_layouts[1] if len(deck.slide_layouts) > 1 else deck.slide_layouts[0]
+    content_layout = deck.slide_layouts[5] if len(deck.slide_layouts) > 5 else bullet_layout
+    summary = []
+    # Nothing is written to the library until every op below has applied
+    # cleanly -- the first failure returns immediately, so a bad op never
+    # produces a half-edited file (the SOURCE file is never touched either
+    # way; we only ever write a new copy at the very end).
+    for i, op in enumerate(ops):
+        kind = op.get("op")
+        try:
+            if kind == "replace_text":
+                old, new = str(op.get("old", "")), str(op.get("new", ""))
+                if not old:
+                    raise ValueError("replace_text needs a non-empty 'old'")
+                if len(old) > edit_caps["max_replace_old"] or len(new) > edit_caps["max_replace_new"]:
+                    raise ValueError(f"old/new text exceeds the {edit_caps['max_replace_old']}/{edit_caps['max_replace_new']}-char caps")
+                n = _pptx_replace_text_all(deck, old, new)
+                summary.append(f"replace_text: {n} replacement(s) of {old!r}")
+            elif kind == "remove_slide":
+                idx = int(op["index"])
+                _pptx_remove_slide(deck, idx)
+                summary.append(f"remove_slide: removed index {idx}")
+            elif kind == "move_slide":
+                src, dst = int(op["from"]), int(op["to"])
+                _pptx_move_slide(deck, src, dst)
+                summary.append(f"move_slide: {src} -> {dst}")
+            elif kind == "duplicate_slide":
+                idx = int(op["index"])
+                new_idx = _pptx_duplicate_slide(deck, idx)
+                summary.append(f"duplicate_slide: {idx} -> new slide at {new_idx}")
+            elif kind == "set_notes":
+                idx, text, append = int(op["index"]), str(op.get("text", "")), bool(op.get("append", False))
+                if len(text) > pres_caps["max_notes"]:
+                    raise ValueError(f"notes text exceeds {pres_caps['max_notes']} chars")
+                if not 0 <= idx < len(deck.slides):
+                    raise ValueError(f"slide index {idx} out of range (deck has {len(deck.slides)} slides)")
+                tf = deck.slides[idx].notes_slide.notes_text_frame
+                if append and tf.text:
+                    tf.add_paragraph().text = text
+                else:
+                    tf.text = text
+                summary.append(f"set_notes: slide {idx}{' (appended)' if append else ''}")
+            elif kind == "set_background":
+                idx, hexv = int(op["index"]), str(op.get("hex", ""))
+                if not 0 <= idx < len(deck.slides):
+                    raise ValueError(f"slide index {idx} out of range (deck has {len(deck.slides)} slides)")
+                _pptx_set_background(deck.slides[idx], hexv)
+                summary.append(f"set_background: slide {idx} -> #{hexv}")
+            elif kind == "add_slide":
+                sl = _normalize_pptx_slide(op.get("slide") or {})
+                err, asset = _validate_pptx_slide(sl, pres_caps)
+                if err:
+                    raise ValueError(err)
+                _build_pptx_slide(deck, bullet_layout, content_layout, sl, asset, pres_caps)
+                summary.append(f"add_slide: appended {sl.get('title', '')!r}")
+            else:
+                raise ValueError(f"unknown op {kind!r} -- expected one of replace_text, remove_slide, "
+                                  f"move_slide, duplicate_slide, set_notes, set_background, add_slide")
+        except (KeyError, ValueError, IndexError, TypeError) as e:
+            return {"result": f"Error: op {i} ({kind}): {e}"}
+
+    buf = io.BytesIO()
+    deck.save(buf)
+    data = buf.getvalue()
+    fname = _slugify_filename(filename or path.rsplit("/", 1)[-1].rsplit(".", 1)[0], "edited", "pptx")
+    url = _write_library(ns, fname, data, conv_id=conv_id, library_project_id=library_project_id)
+    result = (f"Real file ready: {fname} ({len(data):,} bytes, {len(ops)} op(s) applied: "
+              f"{'; '.join(summary)}). Library link (personal, no expiry, only works for your own account): {url}")
+    _log_office_doc(model, ns, "edit_presentation", fname, result)
+    return {"result": result}
+
 
 
 OFFICE_TOOL_SCHEMAS = [
@@ -1933,14 +2953,26 @@ OFFICE_TOOL_SCHEMAS = [
     }},
     {"type": "function", "function": {
         "name": "create_presentation",
-        "description": ("Create a real .pptx slide deck (title + bullet slides only, no images/"
-                         "custom layouts in v1) and give back a download link. Max 40 slides, 10 "
-                         "bullets per slide, 120 chars per slide title, 200 chars per bullet -- "
-                         "over the cap is rejected, not truncated."),
+        "description": ("Create a real .pptx slide deck (16:9) and give back a download link. "
+                         "Every deck gets a colored title slide and a colored title/accent-rule "
+                         "on every other slide automatically (theme_color, a professional navy by "
+                         "default) -- this is NOT optional polish to ask for, it always happens, "
+                         "so never call this expecting a plain black-on-white look. Each content "
+                         "slide can ALSO carry bullets, ONE embedded image (image_b64, alone or "
+                         "beside bullets as a two-content slide), a table, OR a bar chart (table "
+                         "and chart are mutually exclusive on the same slide -- use two slides), "
+                         "plus optional speaker notes. A slide with none of those is a plain "
+                         "(but still colored/themed) bullet slide. Max 40 slides, 10 bullets/slide, "
+                         "120 chars/title, 200 chars/bullet, 2000 chars/notes, 8MB/image (real "
+                         "PNG/JPEG/GIF/WEBP only, checked by magic bytes), 20 table rows x 10 cols "
+                         "(300 chars/cell), 20 chart categories x 6 series -- over any cap is "
+                         "rejected, not truncated."),
         "parameters": {
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "Deck title, used as the title slide's text and as the filename. Max 120 characters."},
+                "subtitle": {"type": "string", "description": "Optional subtitle shown under the title on the title slide, max 120 characters."},
+                "theme_color": {"type": "string", "description": "Optional 6-digit hex color (no '#') for the title slide background and every other slide's title/accent rule. Defaults to a professional navy if omitted -- set this explicitly when the user names a brand/preferred color, otherwise leave it out."},
                 "slides": {
                     "type": "array",
                     "description": "1-40 content slides after the title slide, in order.",
@@ -1948,13 +2980,112 @@ OFFICE_TOOL_SCHEMAS = [
                         "type": "object",
                         "properties": {
                             "title": {"type": "string", "description": "Slide title, max 120 characters."},
-                            "bullets": {"type": "array", "description": "1-10 bullet lines for this slide, max 200 characters each.", "items": {"type": "string"}},
+                            "bullets": {"type": "array", "description": "0-10 bullet lines for this slide, max 200 characters each. Can combine with image_b64 for a two-content slide; omit entirely for an image/table/chart-only slide.", "items": {"type": "string"}},
+                            "image_b64": {"type": "string", "description": "Optional: base64-encoded PNG/JPEG/GIF/WEBP image data to embed on this slide, max 8MB decoded. Placed beside bullets if both given, else centered below the title."},
+                            "table": {
+                                "type": "object",
+                                "description": "Optional: a data table for this slide (mutually exclusive with chart). Max 10 columns, 20 rows, 300 chars/cell.",
+                                "properties": {
+                                    "headers": {"type": "array", "description": "Column header labels, in order.", "items": {"type": "string"}},
+                                    "rows": {"type": "array", "description": "Data rows, each a flat list of cell values matching headers' length and order.", "items": {"type": "array", "items": {"type": "string"}}},
+                                },
+                            },
+                            "chart": {
+                                "type": "object",
+                                "description": "Optional: a clustered column chart for this slide (mutually exclusive with table). Max 20 categories, 6 series.",
+                                "properties": {
+                                    "categories": {"type": "array", "description": "Category labels along the x-axis, e.g. [\"Q1\",\"Q2\",\"Q3\"].", "items": {"type": "string"}},
+                                    "series": {"type": "object", "description": "Map of series name -> list of numeric values, one value per category, e.g. {\"Revenue\": [10, 20, 15]}."},
+                                },
+                            },
+                            "notes": {"type": "string", "description": "Optional speaker notes for this slide, max 2000 characters."},
                         },
-                        "required": ["title", "bullets"],
+                        "required": ["title"],
                     },
                 },
             },
             "required": ["title", "slides"],
+        },
+    }},
+    {"type": "function", "function": {
+        "name": "read_presentation",
+        "description": ("Read an EXISTING .pptx file from a linked project folder: slide count, "
+                         "layout name, text, table contents, chart categories/series, speaker "
+                         "notes, and (if include_images is true) embedded pictures as real image "
+                         "data you can see, up to 10 per deck. Does not read text inside grouped "
+                         "shapes. Use this before editing a deck you haven't seen, or whenever "
+                         "asked what's in one."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string", "description": "The linked project the .pptx lives in."},
+                "path": {"type": "string", "description": "Relative path to the .pptx within the project's linked folder."},
+                "include_images": {"type": "boolean", "description": "If true, also return up to 10 embedded pictures as viewable image data. Default false (text/structure only, cheaper)."},
+            },
+            "required": ["project_id", "path"],
+        },
+    }},
+    {"type": "function", "function": {
+        "name": "edit_presentation",
+        "description": ("Edit an EXISTING .pptx from a linked project folder by applying a list of "
+                         "ops in order, and give back a download link to the edited copy -- the "
+                         "original file is never modified. Ops (max 20 per call): replace_text "
+                         "(old/new, replaces everywhere -- slides, tables, notes; a match split "
+                         "across differently-formatted text runs keeps only the first run's "
+                         "formatting), remove_slide (index), move_slide (from/to), duplicate_slide "
+                         "(index -- refuses a slide containing a chart, which can't be cloned "
+                         "safely), set_notes (index/text/append), set_background (index/hex), and "
+                         "add_slide (slide -- same shape as create_presentation's slide items: "
+                         "title/bullets/image_b64/table/chart/notes, appended using the deck's own "
+                         "existing layouts/theme). Read the deck first with read_presentation if "
+                         "you don't already know its slide indices/content. Image swap-in-place, "
+                         "hyperlinks, and per-shape chart-data edits are NOT supported -- use "
+                         "add_slide for new charts/images/tables instead."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string", "description": "The linked project the .pptx lives in."},
+                "path": {"type": "string", "description": "Relative path to the .pptx within the project's linked folder."},
+                "filename": {"type": "string", "description": "Base filename without extension for the edited output. Defaults to the source filename."},
+                "ops": {
+                    "type": "array",
+                    "description": "1-20 operations, applied in order.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": {"type": "string", "description": "One of: replace_text, remove_slide, move_slide, duplicate_slide, set_notes, set_background, add_slide."},
+                            "old": {"type": "string", "description": "replace_text: text to find, max 300 chars."},
+                            "new": {"type": "string", "description": "replace_text: replacement text, max 300 chars."},
+                            "index": {"type": "integer", "description": "0-based slide index -- used by remove_slide, duplicate_slide, set_notes, set_background."},
+                            "from": {"type": "integer", "description": "move_slide: 0-based source index."},
+                            "to": {"type": "integer", "description": "move_slide: 0-based destination index."},
+                            "text": {"type": "string", "description": "set_notes: speaker notes text, max 2000 chars."},
+                            "append": {"type": "boolean", "description": "set_notes: append instead of replacing. Default false."},
+                            "hex": {"type": "string", "description": "set_background: 6-digit hex color, no '#'."},
+                            "slide": {
+                                "type": "object",
+                                "description": "add_slide: same shape as create_presentation's slide items.",
+                                "properties": {
+                                    "title": {"type": "string"},
+                                    "bullets": {"type": "array", "items": {"type": "string"}},
+                                    "image_b64": {"type": "string"},
+                                    "table": {"type": "object", "properties": {
+                                        "headers": {"type": "array", "items": {"type": "string"}},
+                                        "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                                    }},
+                                    "chart": {"type": "object", "properties": {
+                                        "categories": {"type": "array", "items": {"type": "string"}},
+                                        "series": {"type": "object"},
+                                    }},
+                                    "notes": {"type": "string"},
+                                },
+                            },
+                        },
+                        "required": ["op"],
+                    },
+                },
+            },
+            "required": ["project_id", "path", "ops"],
         },
     }},
 ]
@@ -1979,7 +3110,7 @@ OFFICE_TOOL_SCHEMAS = [
 # always goes through _write_library, same as every other generator --
 # per read_project_file's own standing discipline, project-folder tools
 # are read-only, no write-back into a linked folder.
-MAX_PROJECT_PDF_BYTES = 50_000_000  # same bound as MAX_PROJECT_IMAGE_BYTES
+MAX_PROJECT_PDF_BYTES = 250_000_000  # matches server.py MAX_DOC_SOURCE_BYTES (250MB via chunked upload)
 _PDF_CAPS = {
     "max_merge_files": 20,
     "max_page_order_entries": 500,
@@ -2216,6 +3347,8 @@ OFFICE_DISPATCH = {
     "create_spreadsheet": create_spreadsheet,
     "create_document": create_document,
     "create_presentation": create_presentation,
+    "read_presentation": read_presentation,
+    "edit_presentation": edit_presentation,
     "create_pdf": create_pdf,
     "merge_pdfs": merge_pdfs,
     "edit_pdf_pages": edit_pdf_pages,
@@ -2242,13 +3375,13 @@ OFFICE_TOOL_SCHEMAS = OFFICE_TOOL_SCHEMAS + PDF_TOOL_SCHEMAS
 #
 # NSFW: Devin's explicit decision (2026-11-18) -- there is NO toggle, NO
 # flag, NO admin switch anywhere in this file that can enable NSFW output
-# on this Leviathan/Org instance. The output-side safety check in
+# on this Leviathan/MEG instance. The output-side safety check in
 # run_qwen_image.py is unconditional and is the real enforcement (Qwen-
 # Image-2.1's own open weights ship with zero built-in content filter,
 # confirmed by research 2026-11-18) -- this is backed up by a cheap
 # prompt-side soft reject here too, purely to save GPU time on an obvious
 # case; the soft reject is NOT the real guarantee and is never relied on
-# alone. If image-gen is ever enabled on a DIFFERENT, non-Org deployment,
+# alone. If image-gen is ever enabled on a DIFFERENT, non-MEG deployment,
 # that happens in a different file, never by adding a bypass here.
 IMAGE_GEN_DIR = Path("/home/ai/image-gen-mcp")
 IMAGE_GEN_VENV_PYTHON = Path("/home/ai/qwen-image-test/.venv/bin/python")
@@ -2516,7 +3649,8 @@ _CAPABILITY_REGISTRY = [
     ("wrike", _wrike_allowed, WRIKE_TOOL_SCHEMAS,
      "look up or manage Wrike projects/tasks when asked"),
     ("office_docs", _office_docs_allowed, OFFICE_TOOL_SCHEMAS,
-     "generate real downloadable Word/Excel/PowerPoint files when asked"),
+     "create real downloadable Word/Excel/PowerPoint/PDF files, and read, edit, or "
+     "reorganize a PowerPoint or PDF already in a linked project, when asked"),
     ("image_gen", _image_gen_allowed, IMAGE_GEN_TOOL_SCHEMAS,
      "generate or edit images when asked"),
 ]
@@ -2575,9 +3709,127 @@ def get_capability_blurbs(ns: str | None) -> list[str]:
     return blurbs
 
 
+def _extract_balanced_json(s: str):
+    """Scan from the first real [ or { and return the substring up to
+    ITS matching close, string-aware (brackets inside a JSON string
+    value don't count) so trailing garbage after a genuinely complete,
+    valid array/object is ignored rather than failing the whole parse.
+
+    Real incident, 2026-12-01 (round 2 of the same bug): the FIRST fix
+    below (exact start/end bracket match) missed the actual recurring
+    shape -- qwen3.6:27b's retried create_presentation calls sent a
+    perfectly valid 'slides' JSON array immediately followed by ONE
+    stray extra '}' (confirmed via the real stored tool-call args:
+    s.endswith(']') was False, s.endswith('"]}]}') was True, and
+    json.loads raised 'Extra data' at the very last character) --
+    exact-match coercion silently declined every one of 3 retries,
+    each produced the same len()-of-string "N slides exceeds 40"
+    error with N escalating per retry, and the model spiraled into
+    degenerate repeating reasoning (server.py's own think-cap fired 3x)
+    before the round gave up with no answer at all. Returns None (never
+    guesses) when the string doesn't start with [ or { or the bracket
+    never closes."""
+    s = s.strip()
+    if not s or s[0] not in "[{":
+        return None
+    open_ch, close_ch = s[0], ("]" if s[0] == "[" else "}")
+    depth, in_str, esc = 0, False, False
+    for i, ch in enumerate(s):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return s[:i + 1]
+    return None
+
+
+def _coerce_stringified_json_args(args: dict):
+    """Real incident, 2026-12-01: qwen3.6:27b called create_presentation
+    with a real 4-slide intent, but emitted the 'slides' array-typed
+    argument as a JSON STRING nested inside the outer tool-call JSON
+    (double-encoded) instead of a native array. len() on that ~1269-char
+    string produced the nonsensical "1269 slides exceeds the max of 40"
+    error; the model then fabricated a fake success + a bogus
+    'sandbox://generated/...' link rather than retrying or telling the
+    user it failed -- the user got no real file at all.
+
+    Round 2 of the same incident (same day, same user, a chart-heavy
+    retry): two DIFFERENT real malformation shapes turned up in the
+    actual stored tool-call args, not one --
+      1. Valid JSON plus one stray trailing character (_extract_balanced_
+         json recovers this -- see its own docstring).
+      2. Genuinely broken JSON syntax partway through the string (a real
+         example: "Expecting property name enclosed in double quotes" at
+         a specific character offset) -- there is no safe generic repair
+         for this; guessing at the model's intent risks silently
+         inventing slide content it never actually specified.
+    Shape 2 is why this now returns (fixed_args, error) instead of just
+    fixed_args: a string starting with [ or { that still fails to parse
+    after the balanced-extraction attempt is a definite, nameable
+    problem (not a plain string parameter), so the caller gets an HONEST
+    "didn't parse" error with the real position immediately -- instead
+    of silently falling through into whatever nonsense the untouched
+    string triggers downstream (len()-of-string being the exact observed
+    case here, which is what drove the model into a repeating/degenerate
+    reasoning loop across 3 retries before server.py's own think-cap
+    gave up with no answer at all).
+
+    Applies to EVERY tool call (not just office docs -- the same
+    weak-model failure mode can hit any array/object parameter on any
+    tool). Never touches a value that doesn't start with [ or { --
+    those are left as plain strings, untouched, same as always.
+
+    Confirmed real DoS, cyber-warden council review 2026-12-01, same
+    day: json.loads on a deeply-nested or unbalanced-bracket string
+    (e.g. "[" * 200000 -- trivially sent as any tool's string argument,
+    no auth beyond having any namespace at all) raises RecursionError,
+    a RuntimeError subclass NOT caught by except (TypeError, ValueError)
+    -- and run_tool calls this function with no surrounding try/except
+    at all, so that exception would propagate straight out of run_tool
+    before ANY tool's own per-call try/except gets a chance to run,
+    taking down the whole turn for every tool, not just office docs.
+    Caught below alongside the others; the 2MB candidate-length cap is
+    extra margin (cheap, catches the pathological-size case before
+    json.loads ever runs) but RecursionError is the real fix -- a
+    SHORT deeply-nested string (a few thousand brackets) is well under
+    2MB and still needs the except clause to catch it."""
+    fixed = dict(args)
+    for k, v in args.items():
+        if not isinstance(v, str):
+            continue
+        s = v.strip()
+        if s[:1] not in ("[", "{"):
+            continue
+        candidate = _extract_balanced_json(s) or s
+        if len(candidate) > 2_000_000:
+            return fixed, (f"argument {k!r} looks like a JSON array/object but is "
+                            f"{len(candidate):,} chars, over the 2,000,000-char parse cap")
+        try:
+            fixed[k] = json.loads(candidate)
+        except (TypeError, ValueError, RecursionError) as e:
+            return fixed, (f"argument {k!r} looks like a JSON array/object but failed to parse "
+                            f"({e}) -- it must be sent as real nested JSON, not a string; check "
+                            f"for a syntax error near that position and resend the call")
+    return fixed, None
+
+
 def run_tool(name: str, args: dict, model: str, ns: str | None = None,
              tool_calls_made: list | None = None, history_messages: list | None = None,
              conv_id: str | None = None, library_project_id: str | None = None) -> dict:
+    args, _coerce_err = _coerce_stringified_json_args(args or {})
+    if _coerce_err:
+        return {"error": f"{name}: {_coerce_err}"}
     if name in _SAGE_TOOL_NAMES:
         # Gated here too, not just in get_tool_schemas -- never trust
         # that hiding a schema is the only thing stopping a call; a
@@ -2669,7 +3921,7 @@ def run_tool(name: str, args: dict, model: str, ns: str | None = None,
 # e.g. GL_Account, AP_ACHCheckEntry, MAS_MNS) and deliberately excludes
 # ordinary lowercase English words-with-underscores, which this
 # convention never produces.
-# Broadened 2026-10-27 (real incident: evan's session invented
+# Broadened 2026-10-27 (real incident: djmartin's session invented
 # table names "GLJobHdr" and "PMJob", never seen in any sage_list_tables
 # output that session -- the old underscore-only form never saw them,
 # they're structurally invisible to it). Sage 100's real convention is
@@ -2959,6 +4211,16 @@ def verify_image_links(content: str, tool_calls_made: list) -> str:
     surfaced the link at all, leaving a real generated image the user
     could never find.
 
+    Extended 2026-12-01 to the office_docs group (create_spreadsheet/
+    create_document/create_presentation/create_pdf/merge_pdfs/
+    edit_pdf_pages/stamp_pdf/edit_presentation) after the exact same
+    failure shape hit a real create_presentation call -- those write
+    through the SAME _write_library mechanism as generate_image/
+    edit_image, so they carry the identical risk and the identical
+    /library/ URL shape; there was never a reason this only covered
+    images. (read_presentation is excluded -- it returns structured
+    data, not a file link.)
+
     Bound to THIS turn's own tool_calls_made list ONLY, never a
     shared/global "last generated image" pointer (cyber-warden's
     explicit requirement, same council -- tool_calls_made is built
@@ -2971,13 +4233,21 @@ def verify_image_links(content: str, tool_calls_made: list) -> str:
     claiming a generation happened without ever calling the tool at
     all) -- there is no tool call to read a link from in that case,
     so nothing here can catch it; that needs its own fix."""
+    doc_names = _OFFICE_TOOL_NAMES - {"read_presentation"}
     missing = []
     for call in tool_calls_made or []:
-        if call.get("name") not in ("generate_image", "edit_image"):
-            continue
+        call_name = call.get("name")
         output = call.get("output") or {}
-        if not isinstance(output, dict) or not output.get("images"):
-            continue  # failed/blocked call -- nothing real to link
+        if not isinstance(output, dict):
+            continue
+        if call_name in ("generate_image", "edit_image"):
+            if not output.get("images"):
+                continue  # failed/blocked call -- nothing real to link
+        elif call_name in doc_names:
+            if not str(output.get("result", "")).startswith("Real file ready"):
+                continue  # failed call (an "Error: ..." result) -- nothing real to link
+        else:
+            continue
         result = str(output.get("result", ""))
         m = _IMAGE_LIBRARY_URL_RE.search(result)
         if not m:

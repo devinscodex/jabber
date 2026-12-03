@@ -21,7 +21,7 @@
    2026-07-30: Mosscairn -> Slate, Inkrain -> Bonepaper, Standard's label
    -> Flexoki. Final roster + order, Devin's call: Slate (top/default),
    then alphabetical -- Bonepaper, Flexoki, Martin. 4th family's own long
-   rename history, all 2026-07-31: Org -> Anthracite (company-neutral,
+   rename history, all 2026-07-31: MEG -> Anthracite (company-neutral,
    themes-custom spans multiple apps) -> Gridpaper (merged with a
    separately-parked white/green graph-paper plan, real subtle grid
    texture added) -> Graphpaper (same-day refinement) -> **Martin**
@@ -81,26 +81,80 @@
   --line: #4d5c68; --moss: 126, 172, 93; --moss-solid: #7eac5d;
   --card: #34414b; --sidebar: #34414b;
 }
-[data-theme="cypress-light"]{
-  /* Bonepaper x Everforest blend, finalized 2026-08-11 -- real values
-     from devs-themes/palettes/cypress.json, not re-derived here.
-     Devin's stated intent: eventually the new default in place of
-     Bonepaper everywhere it appears today. */
-  --bg: #bcab8a; --bg-2: #ae9c7b; --bg-3: #ac946e;
-  --ink: #050403; --ink-soft: #1e1a13; --ink-faint: #372f23;
-  --line: #8a714b; --moss: 32, 73, 26; --moss-solid: #20491a;
-  --card: #ae9c7b; --sidebar: #ae9c7b;
+[data-theme="pine2-light"]{
+  /* Deep Pine Light: Everforest Light Soft surfaces (#f3ead3/#eae4ca/#ddd8be), green-gray ink, moss accent */
+  --bg: #f3ead3; --bg-2: #eae4ca; --bg-3: #ddd8be;
+  --ink: #4a5753; --ink-soft: #586560; --ink-faint: #586757;
+  --line: #d8d3ba; --moss: 79, 107, 20; --moss-solid: #4f6b14;
+  --card: #eae4ca; --sidebar: #eae4ca;
 }
-[data-theme="cypress-dark"]{
-  /* Bonepaper x Everforest blend, finalized 2026-08-11 -- real values
-     from devs-themes/palettes/cypress.json, not re-derived here. */
-  --bg: #17130e; --bg-2: #28251f; --bg-3: #312d27;
-  --ink: #dad1bd; --ink-soft: #bab2a2; --ink-faint: #9b9486;
-  --line: rgba(170,201,143,.35); --moss: 170, 201, 143; --moss-solid: #aac98f;
-  --card: #28251f; --sidebar: #28251f;
+[data-theme="pine2-dark"]{
+  /* Deep Pine Dark: same as Deep Pine Dark */
+  --bg: #141d1b; --bg-2: #1c2825; --bg-3: #243430;
+  --ink: #dce6e2; --ink-soft: #b2c4bd; --ink-faint: #789188;
+  --line: #2f433e; --moss: 82, 183, 136; --moss-solid: #52b788;
+  --card: #0f1614; --sidebar: #0f1614;
+}
+[data-theme="ubuntu-dark"]{
+  /* Ubuntu Dark: deepened aubergine surfaces (Dark Aubergine family, darker than brand tints),
+     Ubuntu Orange accent, soft grey text and borders */
+  --bg: #33122a; --bg-2: #3d1a34; --bg-3: #4a2340;
+  --ink: #e4e1e3; --ink-soft: #b9b3b7; --ink-faint: #a39ca0;
+  --line: #5a4f57; --moss: 233, 84, 32; --moss-solid: #e95420;
+  --card: #220017; --sidebar: #220017;
+}
+[data-theme="ubuntu-light"]{
+  /* Ubuntu Light: mid-grey surfaces, Dark/Mid Aubergine text (#2C001E/#5E2750), Canonical Aubergine #772953 accent */
+  --bg: #b5b5b5; --bg-2: #a9a9a9; --bg-3: #9c9c9c;
+  --ink: #2c001e; --ink-soft: #4a1a3d; --ink-faint: #5e2750;
+  --line: #8c8c8c; --moss: 119, 41, 83; --moss-solid: #772953;
+  --card: #a9a9a9; --sidebar: #a9a9a9;
+}
+[data-theme="ubuntu-light"] .sx-seg button.on,[data-theme="ubuntu-light"] .sx-tab.on,[data-theme="ubuntu-light"] .sx-chip.on,[data-theme="ubuntu-light"] .sx-cat.on{color:#fff;}
+[data-theme="std2-light"]{
+  /* Standard Light: neutral surfaces, green accent */
+  --bg: #f7f6f2; --bg-2: #ebe9e2; --bg-3: #dcd9d0;
+  --ink: #121212; --ink-soft: #2e2e2e; --ink-faint: #666662;
+  --line: #2a2a2a; --moss: 64, 127, 39; --moss-solid: #407f27;
+  --card: #ebe9e2; --sidebar: #ebe9e2;
+}
+[data-theme="std2-dark"]{
+  /* Standard Dark: neutral surfaces, green accent */
+  --bg: #101010; --bg-2: #1b1b1b; --bg-3: #262626;
+  --ink: #f0f0f0; --ink-soft: #c4c4c4; --ink-faint: #7d7d7d;
+  --line: #3a3a3a; --moss: 98, 169, 69; --moss-solid: #62a945;
+  --card: #0a0a0a; --sidebar: #0a0a0a;
+}
+[data-theme="gruvbox-light"]{
+  /* Gruvbox Light Soft */
+  --bg: #f2e5bc; --bg-2: #ebdbb2; --bg-3: #d5c4a1;
+  --ink: #3c3836; --ink-soft: #504945; --ink-faint: #7c6f64;
+  --line: #bdae93; --moss: 108, 120, 46; --moss-solid: #6c782e;
+  --card: #ebdbb2; --sidebar: #ebdbb2;
+}
+[data-theme="gruvbox-dark"]{
+  /* Gruvbox Dark Hard */
+  --bg: #1d2021; --bg-2: #282828; --bg-3: #3c3836;
+  --ink: #ebdbb2; --ink-soft: #d5c4a1; --ink-faint: #a89984;
+  --line: #504945; --moss: 169, 182, 101; --moss-solid: #a9b665;
+  --card: #282828; --sidebar: #282828;
+}
+[data-theme="tokyo-light"]{
+  /* Official Tokyo Night Light (enkia/tokyo-night-vscode-theme) */
+  --bg: #e6e7ed; --bg-2: #d5d6db; --bg-3: #c4c6cf;
+  --ink: #343b58; --ink-soft: #40434f; --ink-faint: #6c6e75;
+  --line: #b4b6c1; --moss: 41, 89, 170; --moss-solid: #2959aa;
+  --card: #d5d6db; --sidebar: #d5d6db;
+}
+[data-theme="tokyo-dark"]{
+  /* Official Tokyo Night (enkia/tokyo-night-vscode-theme) */
+  --bg: #1a1b26; --bg-2: #24283b; --bg-3: #292e42;
+  --ink: #c0caf5; --ink-soft: #a9b1d6; --ink-faint: #565f89;
+  --line: #3b4261; --moss: 122, 162, 247; --moss-solid: #7aa2f7;
+  --card: #16161e; --sidebar: #16161e;
 }
 /* Martin -- long rename history, see the top comment block. Values
-   unchanged throughout, still real Org brand colors. Grid texture kept
+   unchanged throughout, still real MEG brand colors. Grid texture kept
    as a visual feature independent of the current name: two
    repeating-linear-gradient layers at low opacity on the accent color,
    pure CSS, no external asset -- subtle ruled-paper lines, not a loud
@@ -108,60 +162,13 @@
    document.body.dataset.theme) -- these attribute selectors match body
    itself, not a descendant, so the grid background-image can live right
    in the same rule as the custom properties. */
-[data-theme="martin-light"]{
-  /* moss/moss-solid boosted 2026-07-31 -- Devin: "can you make the green
-     pop a bit more?" Real Org brand hue (~103deg) held exactly, only
-     saturation raised (42%->53%) and lightness dropped a touch
-     (47%->44%) for more contrast against the white bg -- was #62a945,
-     now #56ac35. Grid opacity bumped 0.05->0.09, "a smidge more
-     distinct" per the same ask.
-     Second pass same day -- Devin: "needs more green accent with subtle
-     black bolds/accents here and there (darker lines maybe?)." --line
-     darkened from a barely-visible #e0e0e0 to a real dark charcoal
-     (matches --ink's own hue) for actual visible border definition
-     instead of near-invisible light gray. Grid opacity bumped again,
-     0.09->0.13, for more green presence.
-     bg-2/card/sidebar briefly widened to #c7c3b8 on 2026-08-01 (matching
-     tmux/Alacritty's colour8-gap fix) then reverted same day -- Devin:
-     that coupling made webUI read muddy/brown, back to the real #f9f9f9. */
-  --bg: #f7f6f2; --bg-2: #f9f9f9; --bg-3: #f3f3f3;
-  --ink: #1b2224; --ink-soft: #43484a; --ink-faint: #6b6f71;
-  --line: #2a2f31; --moss: 64, 127, 39; --moss-solid: #407f27;
-  --card: #f9f9f9; --sidebar: #f9f9f9;
-}
 /* Phase 5 fix (2026-10-26): grid moved off the bare rule above, onto
    this combined selector, so it is gated by the SAME bg-grid-on toggle
    the rest of the app uses instead of always painting. Exact same
    values Devin tuned (opacity 0.13, 24px pitch) -- not touched. See
    body.bg-grid-on default-on init below so nobody's current view
    changes until they flip the toggle off themselves. */
-[data-theme="martin-light"].bg-grid-on{
-  background-image:
-    linear-gradient(rgba(86, 172, 53, 0.13) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(86, 172, 53, 0.13) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-[data-theme="martin-dark"]{
-  /* Equal-contrast pass 2026-07-31, matching Martin Light's border fix
-     -- Devin: "equal contrast on the Martin dark side too, making the
-     light border lines pop too." Light mode needed DARKER lines against
-     white; dark mode needs the opposite, LIGHTER lines against near-
-     black -- --line brightened #35393c->#52585c, grid opacity bumped
-     0.07->0.11 to match.
-     bg-2/card/sidebar briefly widened to #40484f on 2026-08-01, reverted
-     same day (same over-coupling as Martin Light above). */
-  --bg: #100f0f; --bg-2: #1c1b1a; --bg-3: #282726;
-  --ink: #cecdc3; --ink-soft: #aeaea5; --ink-faint: #8f8e87;
-  --line: #343331; --moss: 98, 169, 69; --moss-solid: #62a945;
-  --card: #1c1b1a; --sidebar: #1c1b1a;
-}
 /* Phase 5 fix, same reasoning as martin-light above. */
-[data-theme="martin-dark"].bg-grid-on{
-  background-image:
-    linear-gradient(rgba(98, 169, 69, 0.11) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(98, 169, 69, 0.11) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
 *{ box-sizing: border-box; }
 body{
   margin:0; height:100vh; overflow:hidden;
@@ -268,12 +275,14 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
   flex:1; border:none; background:transparent; color: var(--ink); font-size:.8rem; outline:none; font-family:inherit;
 }
 .search-input::placeholder{ color: var(--ink-faint); }
+.nav-row{ display:none; } /* search lives in the top bar; element kept for searchBox JS hooks */
 .newchat{
-  width:100%; padding:.6rem .8rem; border-radius:8px; border:1px solid var(--moss-solid);
-  background: rgba(var(--moss), 0.14); color: var(--ink); font-size:.85rem; font-weight:600; cursor:pointer;
+  width:100%; padding:.6rem .8rem; border-radius:8px; border:1px solid var(--line);
+  background: var(--bg-2); color: var(--ink); font-size:.85rem; font-weight:600; cursor:pointer;
   text-align:left; margin-bottom: 12px; display:flex; align-items:center; gap:8px;
 }
-.newchat:hover{ background: rgba(var(--moss), 0.22); }
+.newchat:hover{ background: rgba(var(--moss), 0.14); }
+.newchat .nc-plus{ width:20px; height:20px; border-radius:50%; background: var(--moss-solid); color: var(--bg); display:inline-flex; align-items:center; justify-content:center; font-size:.95rem; line-height:1; flex:none; }
 .sidebar-section-header{
   display:flex; align-items:center; justify-content:space-between; padding: 4px 4px;
   cursor:pointer; user-select:none; margin-top:2px;
@@ -299,8 +308,8 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
   color: var(--ink-soft); font-size:.85rem; cursor:pointer; text-align:left; margin-bottom:10px;
   display:flex; align-items:center; gap:8px;
 }
-.library-navlink:hover{ background: var(--bg-2); color: var(--ink); }
-.library-navlink.active{ background: var(--bg-2); color: var(--ink); font-weight:600; }
+.library-navlink:hover{ background: var(--bg-3); color: var(--ink); }
+.library-navlink.active{ background: var(--bg-3); color: var(--ink); font-weight:600; box-shadow: inset 3px 0 0 var(--moss-solid); }
 .library-view{ display:none; flex-direction:column; height:100%; padding:24px 30px; overflow-y:auto; }
 .library-view.open{ display:flex; }
 .library-toprow{ display:flex; align-items:center; gap:12px; margin-bottom:16px; }
@@ -367,6 +376,9 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
 }
 .proj-row:last-child{ border-bottom:none; }
 .proj-row:hover{ color: rgb(var(--moss)); }
+.proj-row .pr-del{ flex:none; opacity:0; border:none; background:transparent; color:var(--ink-faint); cursor:pointer; padding:3px 6px; border-radius:5px; font-size:.9rem; line-height:1; }
+.proj-row:hover .pr-del, .proj-row .pr-del:focus-visible{ opacity:1; }
+.proj-row .pr-del:hover{ background: rgba(200,80,80,.15); color:#c85050; }
 .proj-row .pr-dot{ width:6px; height:6px; border-radius:50%; background:var(--ink-faint); flex:none; }
 .proj-row .pr-icon{ color:var(--ink-faint); flex:none; }
 .proj-row .pr-title{ flex:1; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -504,10 +516,10 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
 .lib-preview-nopreview .lpn-icon{ font-size:3rem; display:block; margin-bottom:10px; }
 .lib-preview-loading{ color:#999; font-size:.85rem; }
 .conv-group-label{ font-size:.65rem; text-transform:uppercase; letter-spacing:.05em; color: var(--ink-faint); margin: 12px 6px 5px; }
-.conv{ padding:.42rem .6rem; border-radius:6px; font-size:.82rem; color: var(--ink-soft); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+.conv{ padding:.42rem .6rem; border-radius:6px; font-size:.9rem; color: var(--ink-soft); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.conv:hover{ background: var(--bg-2); }
-.conv.active{ background: rgba(var(--moss), 0.14); color: var(--ink); border-left: 2px solid var(--moss-solid); padding-left: calc(.6rem - 2px); }
+.conv:hover{ background: var(--bg-3); }
+.conv.active{ background: var(--bg-3); color: var(--ink); box-shadow: inset 3px 0 0 var(--moss-solid); }
 .conv .convtitle{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
 /* Phase 4 fix (2026-10-26) -- .proj-child (compact row, inside an
    expanded project) shares the convdel/rowmenubtn button but had no
@@ -520,10 +532,10 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
 .conv .convdel:hover, .proj-child .convdel:hover{ background: rgba(200,80,80,0.15); color:#c85050; }
 .proj-header{ display:flex; align-items:center; justify-content:space-between; padding: 0 4px; }
 .proj-header .iconbtn{ width:20px; height:20px; font-size:.85rem; }
-.proj{ padding:.36rem .5rem; border-radius:6px; font-size:.82rem; font-weight:600; color: var(--ink-soft); cursor:pointer;
+.proj{ padding:.36rem .5rem; border-radius:6px; font-size:.9rem; font-weight:600; color: var(--ink-soft); cursor:pointer;
   display:flex; align-items:center; gap:8px; }
-.proj:hover{ background: var(--bg-2); }
-.proj.active{ background: rgba(var(--moss), 0.14); color: var(--ink); }
+.proj:hover{ background: var(--bg-3); }
+.proj.active{ background: var(--bg-3); color: var(--ink); box-shadow: inset 3px 0 0 var(--moss-solid); }
 .proj .proj-icon{
   width:18px; height:18px; border-radius:5px; flex:none; display:flex; align-items:center; justify-content:center;
   font-size:.82rem; font-weight:800; color:var(--ink); background:transparent;
@@ -579,12 +591,16 @@ body.dash-collapsed .dash{ padding:0; overflow:hidden; border:none; }
    confined to the middle/main-content column, so .sidebar and .dash
    can never show it no matter what paint order does. z-index:-1 keeps
    it behind real message content within .chat's own stacking context. */
-body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
+body.bg-grid-on .chat::before{
   content:''; position:absolute; inset:0; z-index:-1; pointer-events:none;
   background-image:
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 16px 16px; opacity: .16;
+}
+body.bg-grid-on.bg-dots .chat::before{
+  background-image: radial-gradient(var(--line) 1.15px, transparent 1.15px);
+  background-size: 9px 9px; opacity: .20;
 }
 
 /* ===== Phase 1 redesign, 2026-10-26 (Devin: context menus, pinned
@@ -612,7 +628,7 @@ body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
 }
 .ctxmenu button{
   width:100%; display:flex; align-items:center; gap:9px; padding:.45rem .6rem;
-  border:none; background:transparent; color: rgba(255,255,255,.72); font-size:.8rem;
+  border:none; background:transparent; color: rgba(255,255,255,.72); font-size:.88rem;
   text-align:left; cursor:pointer; border-radius:6px; font-family:inherit;
 }
 .ctxmenu button:hover{ background: rgba(255,255,255,.1); color: #fff; }
@@ -621,6 +637,48 @@ body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
 .ctxmenu button:disabled{ opacity:.4; cursor:default; }
 .ctxmenu button:disabled:hover{ background:transparent; color: rgba(255,255,255,.72); }
 .ctxmenu .ctxicon{ flex:none; width:14px; text-align:center; }
+.hdr-btns{ display:flex; align-items:center; gap:2px; }
+/* decorators appear on hover only */
+.sidebar-section-header .chev, .sidebar-section-header .hdr-btns, .proj .proj-chevron{ opacity:0; transition: opacity .12s; }
+.sidebar-section-header:hover .chev, .sidebar-section-header:hover .hdr-btns, .sidebar-section-header:focus-within .hdr-btns,
+.proj:hover .proj-chevron{ opacity:1; }
+.sidebar-section-header .hdr-btns:has(.iconbtn.filtered){ opacity:1; }
+/* minimal scrollbars, visible only while hovering the scrollable area */
+*{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+*:hover{ scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent; }
+::-webkit-scrollbar{ width:8px; height:8px; }
+::-webkit-scrollbar-track{ background:transparent; }
+::-webkit-scrollbar-thumb{ background:transparent; border-radius:8px; }
+*:hover::-webkit-scrollbar-thumb{ background: color-mix(in srgb, var(--ink) 28%, transparent); }
+.iconbtn.filtered{ color: var(--moss-solid); }
+.search-input{ cursor:pointer; }
+.ctxmenu .ctxval{ margin-left:auto; padding-left:18px; color: rgba(255,255,255,.45); font-size:.82rem; }
+.ctxmenu .ctxchev{ margin-left:auto; color: rgba(255,255,255,.55); }
+.ctxmenu .ctxval + .ctxchev{ margin-left:8px; }
+.ctxmenu .ctxsec{ padding:.35rem .6rem .15rem; font-size:.74rem; color: rgba(255,255,255,.4); }
+.listmenu{ z-index:120; }
+.smodal{ display:none; position:fixed; inset:0; z-index:150; background: rgba(0,0,0,.5); align-items:flex-start; justify-content:center; padding-top:12vh; }
+.smodal.open{ display:flex; }
+.smodal-panel{ width:min(640px, 94vw); max-height:70vh; display:flex; flex-direction:column; background: var(--card); color: var(--ink);
+  border:1px solid var(--line); border-radius:14px; box-shadow: 0 18px 50px rgba(0,0,0,.5); overflow:hidden; }
+.smodal-top{ display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line); }
+.smodal-ic{ color: var(--ink-faint); font-size:1.1rem; }
+.smodal-top input{ flex:1; min-width:0; background:transparent; border:none; outline:none; color: var(--ink); font-size:1.05rem; font-family:inherit; }
+.smodal-top input::placeholder{ color: var(--ink-faint); }
+.smodal-hint{ color: var(--ink-faint); font-size:.78rem; white-space:nowrap; }
+.smodal-hint kbd{ font:inherit; font-size:.72rem; padding:1px 6px; margin-left:4px; border:1px solid var(--line); border-radius:5px; background: var(--bg-2); }
+.smodal-tabs{ display:flex; gap:6px; padding:10px 14px 4px; }
+.smodal-tabs button{ border:none; background:transparent; color: var(--ink-faint); font:inherit; font-size:.88rem; padding:5px 12px; border-radius:999px; cursor:pointer; }
+.smodal-tabs button:hover{ color: var(--ink); }
+.smodal-tabs button.on{ background: var(--bg-3); color: var(--ink); font-weight:600; }
+.smodal-list{ overflow-y:auto; padding:6px 8px 10px; }
+.smrow{ display:flex; align-items:center; gap:12px; padding:9px 10px; border-radius:8px; cursor:pointer; color: var(--ink-soft); font-size:.95rem; }
+.smrow.sel{ background: var(--bg-3); color: var(--ink); box-shadow: inset 3px 0 0 var(--moss-solid); }
+.smrow-ic{ flex:none; width:22px; text-align:center; color: var(--ink-faint); }
+.smrow-t{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.smrow-m{ flex:none; color: var(--ink-faint); font-size:.82rem; white-space:pre; }
+.smodal-empty{ padding:22px; text-align:center; color: var(--ink-faint); }
+
 .ctxmenu .ctxdiv{ height:1px; background: rgba(255,255,255,.14); margin:4px 3px; }
 
 /* Project row grows a chevron (expand/collapse this project's own
@@ -637,14 +695,14 @@ body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
 .proj-chevron:hover{ color: var(--ink-soft); }
 .proj-children{ margin-left:25px; margin-top:2px; margin-bottom:4px; }
 .proj-child{
-  padding:.35rem .5rem; border-radius:6px; font-size:.78rem; color: var(--ink-faint); cursor:pointer;
+  padding:.35rem .5rem; border-radius:6px; font-size:.86rem; color: var(--ink-faint); cursor:pointer;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   display:flex; align-items:center; justify-content:space-between; gap:6px;
 }
-.proj-child:hover{ background: var(--bg-2); color: var(--ink-soft); }
-.proj-child.active{ color: var(--ink); background: rgba(var(--moss),0.12); }
+.proj-child:hover{ background: var(--bg-3); color: var(--ink-soft); }
+.proj-child.active{ color: var(--ink); background: var(--bg-3); box-shadow: inset 3px 0 0 var(--moss-solid); }
 .proj-child .convtitle{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
-.proj-more{ padding:.3rem .5rem .3rem 1.1rem; font-size:.74rem; color: var(--ink-faint); cursor:pointer; }
+.proj-more{ padding:.3rem .5rem .3rem 1.1rem; font-size:.82rem; color: var(--ink-faint); cursor:pointer; }
 .proj-more:hover{ color: var(--moss-solid); }
 
 /* ===== project files browser (2026-08-17) -- real, read-only, same
@@ -713,7 +771,7 @@ body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
 .msg.user .who{ text-align:right; justify-content:flex-end; }
 .msg .who .msg-ts{ font-weight:400; text-transform:none; letter-spacing:0; opacity:.7; cursor:default; }
 .msg.assistant .who .msg-ts{ margin-left:0; } /* name is hidden, ts is the only visible thing in the row */
-.msg .bubble{ padding: .7rem .95rem; border-radius:10px; font-size:.92rem; line-height:1.55; }
+.msg .bubble{ padding: .7rem .95rem; border-radius:10px; font-size:1rem; line-height:1.55; }
 .msg.assistant .bubble{ background: var(--card); border: 1px solid var(--line); }
 .msg.user .bubble{ background: color-mix(in srgb, var(--moss-solid) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--moss-solid) 35%, var(--card)); }
 /* Real image-paste rendering, 2026-10-08 -- images shown above the text
@@ -739,7 +797,7 @@ body.bg-grid-on:not([data-theme^="martin"]) .chat::before{
   border-radius:12px; padding: 8px 8px 8px 14px;
 }
 .inputrow textarea{
-  flex:1; border:none; background:transparent; color:var(--ink); font-family:inherit; font-size:.92rem;
+  flex:1; border:none; background:transparent; color:var(--ink); font-family:inherit; font-size:1rem;
   resize:none; outline:none; padding: .4rem 0; max-height:140px;
 }
 .sendbtn{
@@ -1255,7 +1313,7 @@ body.sx-center .sx-content > #sx-adminpanel{max-width:none;margin-left:0;margin-
 .sx-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px;}
 .sx-seg button{font:inherit;font-size:.78rem;padding:5px 18px;border:none;background:var(--bg);color:var(--ink-soft);cursor:pointer;}
 .sx-seg button.on{background:var(--moss-solid);color:var(--bg);}
-.sx-themes{display:grid;grid-template-columns:repeat(3,150px);gap:12px;}
+.sx-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,155px));gap:12px;}
 .sx-theme{border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--bg);overflow:hidden;transition:transform .12s;}
 .sx-theme:hover{transform:translateY(-2px);}
 .sx-theme.on{border-color:var(--moss-solid);box-shadow:0 0 0 2px var(--moss-solid);}
@@ -1357,7 +1415,7 @@ body.sx-center .sx-content > #sx-adminpanel{max-width:none;margin-left:0;margin-
 @media(max-width:760px){.sx-shell{flex-direction:column;height:92vh}.sx-nav{width:auto;flex-direction:row;flex-wrap:wrap;border-right:none;border-bottom:1px solid var(--line)}.sx-title,.sx-gap{display:none}.sx-themes{grid-template-columns:repeat(2,1fr)}.sx-content{padding:16px}}
 
 .sx-shell input[type=checkbox]{accent-color:var(--moss-solid);width:16px;height:16px;cursor:pointer;flex:none;}
-.sx-shell,.sx-shell *{scrollbar-width:thin;scrollbar-color:var(--ink-faint) transparent;}
+.sx-shell,.sx-shell *{scrollbar-width:thin;}
 .sx-table td:nth-child(2){min-width:240px;}
 .adm-action-cell{white-space:nowrap;text-align:right;width:1%;}
 .sx-chart::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%);}
@@ -1444,7 +1502,20 @@ sup.cite a{padding:4px 3px;}
 (function () {
   try {
     var t = localStorage.getItem('cairn-theme');
-    var VALID = {'martin-dark':1,'martin-light':1,'slate-dark':1,'slate-light':1,'cypress-dark':1,'cypress-light':1};
+    if (t === 'cypress-dark') t = 'tokyo-dark';
+    if (t === 'cypress-light') t = 'tokyo-light';
+    if (t === 'everforest-dark' || t === 'bamboo-dark') t = 'pine-dark';
+    if (t === 'everforest-light' || t === 'bamboo-light') t = 'pine-light';
+    if (/^(martin|mono|akira|manga|catppuccin|inferno)-(dark|light)$/.test(t)) t = 'std2-' + t.split('-')[1];
+    if (/^(mgreen|pine)-(dark|light)$/.test(t)) t = 'pine2-' + t.split('-')[1];
+    var VALID = {
+      'std2-dark':1,'std2-light':1,
+      'ubuntu-dark':1,'ubuntu-light':1,
+      'pine2-dark':1,'pine2-light':1,
+      'gruvbox-dark':1,'gruvbox-light':1,
+      'slate-dark':1,'slate-light':1,
+      'tokyo-dark':1,'tokyo-light':1
+    };
     if (VALID[t]) document.body.dataset.theme = t;
   } catch (e) { /* storage denied -- keep the hardcoded default */ }
 })();
@@ -1453,30 +1524,25 @@ sup.cite a{padding:4px 3px;}
 <div class="topbar">
   <div class="brand">
     <button class="iconbtn" id="sidebarToggle" onclick="togglePanel('sidebar')" title="Toggle conversation list">◧</button>
-    <span class="dot"></span>
-    <svg class="brand-icon" width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="5"/>
-      <line x1="32" y1="19" x2="32" y2="50" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
-      <line x1="20" y1="26" x2="44" y2="26" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
-      <path d="M14 32 C14 44 22 50 30 51" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
-      <path d="M50 32 C50 44 42 50 34 51" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
-    </svg>
-    LEVIATHAN
+    <button class="iconbtn" id="topSearchBtn" onclick="openSearchModal()" title="Search chats and projects (Ctrl+K)" aria-label="Search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+    </button>
   </div>
   <div class="badges">
+    <button class="iconbtn" id="themeToggleBtn" title="Toggle light/dark" onclick="setTheme(document.body.dataset.theme.endsWith('-light') ? document.body.dataset.theme.replace(/-light$/, '-dark') : document.body.dataset.theme.replace(/-dark$/, '-light'))">☾</button>
     <!-- Right-panel (Live Activity/Read Claims) toggle removed 2026-10-08,
          Devin's direct ask -- swapped for a light/dark theme toggle using
          the SAME setTheme('martin-light'/'martin-dark') machinery the
          old Settings -> Appearance swatches drove. Quick toggle itself
          removed 2026-11-04 (Devin's direct ask) -- theme is set in
          Settings -> Appearance now, no duplicate control up here. -->
-    <!-- Test/bench (🏁) button removed on this Org/Leviathan instance,
+    <!-- Test/bench (🏁) button removed on this MEG/Leviathan instance,
          2026-10-07, Devin's direct ask -- the backend already 403s every
          /api/battery/*, /api/walls route here (council-ordered cut,
-         2026-09-14: "no legitimate Org-pilot use, no admin-surface
+         2026-09-14: "no legitimate MEG-pilot use, no admin-surface
          exposure"), so the button was a dead UI element pointing at a
          feature real pilot users can't use. Ouroboros's own webui/
-         keeps the button; this is a Org-fork-only removal. -->
+         keeps the button; this is a MEG-fork-only removal. -->
     <!-- The ⚙ Preferences button that used to sit here moved down to the
          user identity chip at the bottom of the sidebar, 2026-11-02
          (Devin's ask, matching Grok's own pattern: click your account
@@ -1489,9 +1555,9 @@ sup.cite a{padding:4px 3px;}
   <div class="sidebar-scroll">
     <div class="nav-row">
       <span class="nav-icon">⌕</span>
-      <input class="search-input" type="text" placeholder="Search conversations…" id="searchBox">
+      <input class="search-input" type="text" placeholder="Search chats and projects…" id="searchBox" readonly>
     </div>
-    <button class="newchat" id="newChatBtn"><span class="nav-icon" style="color:inherit">+</span> New chat</button>
+    <button class="newchat" id="newChatBtn"><span class="nc-plus">+</span> New chat</button>
 
     <!-- Library nav link (2026-11-19) -- placed right under New chat,
          matching Grok's own sidebar order (New chat, Library, then
@@ -1500,7 +1566,10 @@ sup.cite a{padding:4px 3px;}
 
     <div class="sidebar-section-header" id="projectsHeader" onclick="toggleSidebarSection('projects')">
       <span class="label"><span class="chev">▾</span> Projects</span>
-      <button class="iconbtn" id="newProjectBtn" title="New project" style="width:20px;height:20px;font-size:.8rem">+</button>
+      <span class="hdr-btns">
+        <button class="iconbtn" id="projMenuBtn" title="Sort and filter projects" style="width:20px;height:20px;font-size:.8rem">⋯</button>
+        <button class="iconbtn" id="newProjectBtn" title="New project" style="width:20px;height:20px;font-size:.8rem">+</button>
+      </span>
     </div>
     <div id="projList" class="sidebar-section-body"></div>
 
@@ -1513,6 +1582,9 @@ sup.cite a{padding:4px 3px;}
          too, same pattern as Projects -- toggleSidebarSection('chats'). -->
     <div class="sidebar-section-header" id="chatsHeader" onclick="toggleSidebarSection('chats')" style="margin-top:14px">
       <span class="label"><span class="chev">▾</span> Chats</span>
+      <span class="hdr-btns">
+        <button class="iconbtn" id="chatsMenuBtn" title="Sort and filter chats" style="width:20px;height:20px;font-size:.8rem">⋯</button>
+      </span>
     </div>
     <div id="convList" class="sidebar-section-body"></div>
   </div>
@@ -1713,7 +1785,7 @@ let currentProjectId = null;
 // Real per-user identity, 2026-10-08 (bug found live: Jake -- a real new
 // pilot user -- got greeted "What's the move, Devin?" and every one of
 // his own messages rendered under a hardcoded "Devin" label. This is a
-// real multi-user Org pilot tool, not a Devin-only instance anymore --
+// real multi-user MEG pilot tool, not a Devin-only instance anymore --
 // the signed-in user's own identity (from the server's already-verified
 // Cloudflare Access claims, see server.py's /api/me) should drive every
 // user-facing label, never a baked-in name.
@@ -1935,7 +2007,14 @@ let projectShowAll = {};     // projId -> bool, "See all" clicked (13 -> every c
 
 function renderProjList() {
   projListEl.innerHTML = '';
-  allProjects.forEach((p) => {
+  const projView = projectsView();
+  if (!projView.length && allProjects.length) {
+    const none = document.createElement('div');
+    none.className = 'proj-more';
+    none.textContent = 'No projects in this range';
+    projListEl.appendChild(none);
+  }
+  projView.forEach((p) => {
     const wrap = document.createElement('div');
     wrap.className = 'proj-wrap';
 
@@ -1965,13 +2044,6 @@ function renderProjList() {
     row.appendChild(chev);
     row.appendChild(iconSpan);
     row.appendChild(titleSpan);
-    if (p.linked_folder) {
-      const folderMark = document.createElement('span');
-      folderMark.title = 'Has a linked folder';
-      folderMark.style.flex = 'none';
-      folderMark.textContent = '📁';
-      row.appendChild(folderMark);
-    }
     const menuBtn = document.createElement('button');
     menuBtn.className = 'rowmenubtn projsettingsbtn';
     menuBtn.textContent = '⋯';
@@ -2002,6 +2074,8 @@ function renderProjList() {
     // sidebar); the "..." menu is excluded too, same as always.
     row.addEventListener('click', (e) => {
       if (e.target.closest('.proj-chevron') || e.target.closest('.rowmenubtn')) return;
+      expandedProjects[p.id] = !expandedProjects[p.id];
+      renderProjList();
       openProjectPage(p.id);
     });
     wrap.appendChild(row);
@@ -2108,24 +2182,57 @@ let projPageTab = 'recent';
 // chat-level attach button/drag-drop below. One real upload pipeline
 // stays one real upload pipeline, now with two real entry points instead
 // of one plus a decorative dead one.
-async function readAndUploadFiles(projId, fileList) {
-  // Real transport bounds, 2026-10-12 pivot (council review -- bard,
-  // verified live against Ollama's actual loaded config on Leviathan):
-  // these are generous SANITY bounds so a stdlib HTTPServer doesn't
-  // json.loads a gigabyte, NOT a security control and NOT a proxy for
-  // "cost to the model" -- that distinction matters, it's why these
-  // numbers look large. The real security control stays exactly what
-  // it was: the server's own magic-byte + pixel-dimension check
-  // (tools.validate_image_bytes) and the zip-bomb/decompression guards
-  // on DOCX/XLSX/PPTX, unchanged by this raise. What actually bounds
-  // cost to the MODEL is the client-side downscale below (images) and
-  // the existing post-extraction text cap (documents) -- bytes in
-  // transit were never the right unit for that, see
-  // core/decision-ledger.csv 2026-10-12 council rows for the full
-  // reasoning (Ollama caps every image to 4MP / ~4096 tokens
-  // regardless of upload size; a 15MB photo and a 1MB re-encode cost
-  // the model identically).
-  const MAX_FILE = 300_000, MAX_TOTAL = 100_000_000;
+function bufToBase64(buf) {
+  let binary = '';
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function uploadSingleFileChunked(projId, file, destPath, onProgress) {
+  const CHUNK_SIZE = 20_000_000; // 20MB raw binary chunks (stays well under Cloudflare 100MB edge limit)
+  const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const uploadId = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  let lastData = null;
+  for (let i = 0; i < totalChunks; i++) {
+    const slice = file.slice(i * CHUNK_SIZE, Math.min(file.size, (i + 1) * CHUNK_SIZE));
+    if (onProgress) {
+      const pct = Math.round(((i) / totalChunks) * 100);
+      onProgress(`Uploading ${file.name} (${pct}% -- chunk ${i + 1}/${totalChunks})…`);
+    }
+    const resp = await fetch(`/api/projects/${projId}/upload-chunk`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Upload-Id': uploadId,
+        'X-Chunk-Index': String(i),
+        'X-Total-Chunks': String(totalChunks),
+        'X-File-Path': encodeURIComponent(destPath),
+      },
+      body: slice,
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      return { ok: false, note: data.error || `Upload failed (HTTP ${resp.status}).`, notes: data.notes || [], written: 0, skipped: 1, writtenPaths: [] };
+    }
+    lastData = data;
+  }
+  return {
+    ok: true,
+    written: (lastData && lastData.written) || 0,
+    skipped: (lastData && lastData.skipped) || 0,
+    notes: (lastData && lastData.notes) || [],
+    writtenPaths: (lastData && lastData.written_paths) || [],
+  };
+}
+
+async function readAndUploadFiles(projId, fileList, onProgress) {
+  const MAX_FILE = 5_000_000, MAX_TOTAL = 500_000_000;
   // PDF/DOCX/XLSX/PPTX/DOC/XLS/PPT read as raw binary -> base64, sent as
   // content_b64 for real server-side text extraction (pdftotext/zip+XML/
   // LibreOffice, see server.py's DOC_EXTRACT_EXTS comment for the full
@@ -2138,7 +2245,7 @@ async function readAndUploadFiles(projId, fileList) {
   // OWN follow-up case -- emails.xlsx silently failed because .xlsx was
   // never in this list, confirmed in her real conversation log.
   const DOC_EXTRACT_EXTS = ['.pdf', '.docx', '.xlsx', '.pptx', '.doc', '.xls', '.ppt'];
-  const MAX_DOC_SOURCE = 50_000_000; // generous transport bound -- matches server.py's MAX_DOC_SOURCE_BYTES
+  const MAX_DOC_SOURCE = 250_000_000; // 250MB via streamed 20MB raw chunks (bypasses base64 bloat & CF 100MB limit)
   // Real image upload support, added 2026-10-12 alongside the model's
   // own read_project_image tool (tools.py) -- same content_b64 raw-
   // binary routing as documents above, except there's no text to
@@ -2157,26 +2264,24 @@ async function readAndUploadFiles(projId, fileList) {
     const i = name.lastIndexOf('.');
     return i === -1 ? '' : name.slice(i).toLowerCase();
   }
-  function bufToBase64(buf) {
-    let binary = '';
-    const bytes = new Uint8Array(buf);
-    const chunk = 0x8000; // real chunking -- String.fromCharCode.apply on
-    // a multi-MB array in one call can blow the engine's argument-count
-    // limit; this is the standard safe pattern for large ArrayBuffers.
-    for (let i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    }
-    return btoa(binary);
-  }
 
   const files = [];
+  const chunkedQueue = [];
   let total = 0, skippedBinary = 0, skippedSize = 0;
   for (const f of fileList) {
-    if (DOC_EXTRACT_EXTS.includes(extOf(f.name))) {
+    const ext = extOf(f.name);
+    if (DOC_EXTRACT_EXTS.includes(ext)) {
       if (f.size > MAX_DOC_SOURCE) { skippedSize++; continue; }
+      const destPath = f.webkitRelativePath || f.name;
+      // Route all PDFs and any large Office doc (>8MB) over chunked raw binary upload:
+      // avoids 33% base64 bloat, large JSON parses, and Cloudflare Tunnel's 100MB single-POST ceiling.
+      if (ext === '.pdf' || f.size > 8_000_000) {
+        chunkedQueue.push({ file: f, destPath });
+        continue;
+      }
       let buf;
       try { buf = await f.arrayBuffer(); } catch (e) { skippedBinary++; continue; }
-      files.push({ path: f.webkitRelativePath || f.name, content_b64: bufToBase64(buf) });
+      files.push({ path: destPath, content_b64: bufToBase64(buf) });
       continue; // real size accounting happens server-side post-extraction, not here
     }
     if (IMAGE_UPLOAD_EXTS.includes(extOf(f.name))) {
@@ -2210,21 +2315,48 @@ async function readAndUploadFiles(projId, fileList) {
     total += f.size;
     files.push({ path: f.webkitRelativePath || f.name, content: text });
   }
-  if (!files.length) {
-    return { ok: false, note: 'Nothing uploadable in that pick (binaries/too-large files are skipped).' };
+  if (!files.length && !chunkedQueue.length) {
+    return { ok: false, note: 'Nothing uploadable in that pick (binaries/too-large files are skipped).', notes: [], written: 0, skipped: skippedBinary + skippedSize, writtenPaths: [] };
   }
-  try {
-    const resp = await fetch(`/api/projects/${projId}/upload`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ files }),
-    });
-    const data = await resp.json();
-    if (data.error) return { ok: false, note: 'Error: ' + data.error };
-    const skippedTotal = skippedBinary + skippedSize + (data.skipped || 0);
-    return { ok: true, written: data.written, skipped: skippedTotal, notes: data.notes, writtenPaths: data.written_paths };
-  } catch (e) {
-    return { ok: false, note: 'Could not reach the server.' };
+  let written = 0, skippedServer = 0;
+  const allNotes = [], allWrittenPaths = [];
+  for (const item of chunkedQueue) {
+    try {
+      const cr = await uploadSingleFileChunked(projId, item.file, item.destPath, onProgress);
+      written += cr.written || 0;
+      skippedServer += cr.skipped || 0;
+      if (cr.notes && cr.notes.length) allNotes.push(...cr.notes);
+      else if (!cr.ok && cr.note) allNotes.push(cr.note);
+      if (cr.writtenPaths && cr.writtenPaths.length) allWrittenPaths.push(...cr.writtenPaths);
+    } catch (e) {
+      skippedServer += 1;
+      allNotes.push(`${item.file.name}: could not reach the server.`);
+    }
   }
+  if (files.length) {
+    try {
+      const resp = await fetch(`/api/projects/${projId}/upload`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files }),
+      });
+      const data = await resp.json();
+      const notes = Array.isArray(data.notes) ? data.notes : [];
+      written += data.written || 0;
+      skippedServer += data.skipped || 0;
+      if (notes.length) allNotes.push(...notes);
+      else if (!resp.ok || data.error) allNotes.push(data.error || `Upload failed (HTTP ${resp.status}).`);
+      if (data.written_paths && data.written_paths.length) allWrittenPaths.push(...data.written_paths);
+    } catch (e) {
+      skippedServer += files.length;
+      allNotes.push('Could not reach the server.');
+    }
+  }
+  const skippedTotal = skippedBinary + skippedSize + skippedServer;
+  if (!written && (skippedTotal > 0 || allNotes.length)) {
+    const detail = allNotes.join('; ') || 'No files were saved (unsupported format or over size cap).';
+    return { ok: false, note: detail, notes: allNotes, written: 0, skipped: skippedTotal, writtenPaths: [] };
+  }
+  return { ok: true, written, skipped: skippedTotal, notes: allNotes, writtenPaths: allWrittenPaths };
 }
 
 async function openProjectPage(projId) {
@@ -2359,6 +2491,13 @@ async function loadProjPageFiles() {
       const icon = document.createElement('span'); icon.className = 'pr-icon'; icon.textContent = isDir ? '📁' : '📄';
       const title = document.createElement('span'); title.className = 'pr-title'; title.textContent = name;
       row.appendChild(icon); row.appendChild(title);
+      if (projPageProj && projPageProj.upload_snapshot) {
+        const del = document.createElement('button');
+        del.className = 'pr-del'; del.title = 'Delete'; del.setAttribute('aria-label', 'Delete ' + name);
+        del.textContent = '\u{1F5D1}';
+        del.addEventListener('click', (e) => { e.stopPropagation(); deleteProjFile(nextPath, name, isDir); });
+        row.appendChild(del);
+      }
       row.addEventListener('click', () => {
         if (isDir) { projPageCwd = nextPath; loadProjPageFiles(); }
         else { openFilePreview(projPageId, nextPath); }
@@ -2372,14 +2511,29 @@ async function loadProjPageFiles() {
   }
 }
 
+async function deleteProjFile(relPath, name, isDir) {
+  const what = isDir ? `the folder "${name.replace(/\/$/, '')}" and everything in it` : `"${name}"`;
+  if (!confirm(`Delete ${what} from this project? Cannot be undone.`)) return;
+  try {
+    const resp = await fetch(`/api/projects/${projPageId}/file?path=${encodeURIComponent(relPath)}`, { method: 'DELETE' });
+    if (!resp.ok) {
+      let msg = 'Delete failed';
+      try { msg = (await resp.json()).error || msg; } catch (e) {}
+      alert(msg);
+      return;
+    }
+  } catch (e) { alert('Could not reach the server'); return; }
+  await loadProjPageFiles();
+}
+
 async function uploadToProjPage(fileList) {
   const status = document.getElementById('projPageUploadStatus');
   if (!fileList.length) return;
-  status.textContent = `Reading ${fileList.length} file(s)…`;
-  const result = await readAndUploadFiles(projPageId, fileList);
-  if (!result.ok) { status.textContent = result.note; return; }
-  const skippedNote = result.skipped
-    ? ` (${result.skipped} skipped -- binary or over the size cap)` : '';
+  status.textContent = `Uploading ${fileList.length} file(s)…`;
+  const result = await readAndUploadFiles(projPageId, fileList, (msg) => { status.textContent = msg; });
+  if (!result.ok) { status.textContent = 'Upload failed: ' + result.note; return; }
+  const detail = result.notes && result.notes.length ? ` -- ${result.notes.join('; ')}` : '';
+  const skippedNote = result.skipped ? ` (${result.skipped} skipped${detail})` : (detail ? ` (${result.notes.join('; ')})` : '');
   status.textContent = `Uploaded ${result.written} file(s).${skippedNote}`;
   projPageCwd = '.';
   await loadProjPageFiles();
@@ -3230,7 +3384,7 @@ async function uploadToLibrary(fileList) {
   const files = [];
   for (const f of Array.from(fileList)) {
     const buf = await f.arrayBuffer();
-    const b64 = btoa(new Uint8Array(buf).reduce((s, b) => s + String.fromCharCode(b), ''));
+    const b64 = bufToBase64(buf);
     files.push({ path: f.name, content_b64: b64 });
   }
   const grid = document.getElementById('libraryGrid');
@@ -3610,6 +3764,213 @@ async function refreshConvList() {
 // Yesterday/This week/Older, same shape Grok's own History section uses,
 // computed from each conversation's real `updated` timestamp (already on
 // every row from /api/conversations), not a fake/static label.
+// ===== sidebar list options (sort + last-activity filter) =====
+function getListPrefs(kind) {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem('cairn-list-' + kind) || '{}') || {}; } catch (e) {}
+  return { sort: p.sort === 'created' ? 'created' : 'activity', range: [1, 3, 7, 30].includes(p.range) ? p.range : 0 };
+}
+function setListPrefs(kind, p) { localStorage.setItem('cairn-list-' + kind, JSON.stringify(p)); }
+function projectLastActivity(p) {
+  let t = p.created || 0;
+  for (const c of allConvs) if (c.project_id === p.id && c.updated > t) t = c.updated;
+  return t;
+}
+function projectsView() {
+  const lp = getListPrefs('projects');
+  const cutoff = lp.range ? Date.now() / 1000 - lp.range * 86400 : 0;
+  const list = allProjects.filter(p => !cutoff || projectLastActivity(p) >= cutoff);
+  list.sort((a, b) => lp.sort === 'created' ? (b.created || 0) - (a.created || 0) : projectLastActivity(b) - projectLastActivity(a));
+  return list;
+}
+function refreshListMarkers() {
+  for (const [kind, id] of [['chats', 'chatsMenuBtn'], ['projects', 'projMenuBtn']]) {
+    const lp = getListPrefs(kind);
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.toggle('filtered', lp.sort !== 'activity' || lp.range !== 0);
+  }
+}
+let listMenuEls = [];
+function closeListMenu() {
+  listMenuEls.forEach(el => el.remove());
+  listMenuEls = [];
+  document.removeEventListener('click', listMenuOutside, true);
+  document.removeEventListener('keydown', listMenuEsc, true);
+}
+function listMenuOutside(e) { if (!(e.target.closest && e.target.closest('.listmenu'))) closeListMenu(); }
+function listMenuEsc(e) { if (e.key === 'Escape') closeListMenu(); }
+function listMenuRow(label, value, onClick, opts = {}) {
+  const b = document.createElement('button');
+  const l = document.createElement('span'); l.textContent = label;
+  b.appendChild(l);
+  if (value != null) { const v = document.createElement('span'); v.className = 'ctxval'; v.textContent = value; b.appendChild(v); }
+  if (opts.chev) { const c = document.createElement('span'); c.className = 'ctxchev'; c.textContent = '›'; b.appendChild(c); }
+  if (opts.check) { const c = document.createElement('span'); c.className = 'ctxchev'; c.textContent = '✓'; b.appendChild(c); }
+  b.addEventListener('click', (e) => { e.stopPropagation(); onClick(b); });
+  return b;
+}
+function openListFlyout(rowEl, options, current, onPick) {
+  if (listMenuEls.length > 1) listMenuEls.pop().remove();
+  const fly = document.createElement('div');
+  fly.className = 'ctxmenu listmenu';
+  options.forEach(o => fly.appendChild(listMenuRow(o.label, null, () => onPick(o.value), { check: o.value === current })));
+  document.body.appendChild(fly);
+  const r = rowEl.getBoundingClientRect(), fr = fly.getBoundingClientRect();
+  let left = r.right + 4;
+  if (left + fr.width > window.innerWidth - 8) left = Math.max(8, r.left - fr.width - 4);
+  fly.style.left = left + 'px';
+  fly.style.top = Math.max(8, Math.min(r.top - 5, window.innerHeight - fr.height - 8)) + 'px';
+  listMenuEls.push(fly);
+}
+function openListMenu(anchor, kind) {
+  closeListMenu(); closeCtxMenu();
+  const noun = kind === 'chats' ? 'chats' : 'projects';
+  const lp = getListPrefs(kind);
+  const sortOpts = [{ label: 'Last activity', value: 'activity' }, { label: 'Date created', value: 'created' }];
+  const rangeOpts = [{ label: '1d', value: 1 }, { label: '3d', value: 3 }, { label: '7d', value: 7 }, { label: '30d', value: 30 }, { label: 'All', value: 0 }];
+  const apply = (patch) => {
+    setListPrefs(kind, Object.assign({}, getListPrefs(kind), patch));
+    closeListMenu(); refreshListMarkers(); renderConvList(); renderProjList();
+  };
+  const menu = document.createElement('div');
+  menu.className = 'ctxmenu listmenu';
+  menu.style.minWidth = '270px';
+  menu.appendChild(listMenuRow('Sort ' + noun + ' by', sortOpts.find(o => o.value === lp.sort).label,
+    (row) => openListFlyout(row, sortOpts, lp.sort, (v) => apply({ sort: v })), { chev: true }));
+  const d1 = document.createElement('div'); d1.className = 'ctxdiv'; menu.appendChild(d1);
+  const sec = document.createElement('div'); sec.className = 'ctxsec'; sec.textContent = 'Show'; menu.appendChild(sec);
+  menu.appendChild(listMenuRow('Last activity', rangeOpts.find(o => o.value === lp.range).label,
+    (row) => openListFlyout(row, rangeOpts, lp.range, (v) => apply({ range: v })), { chev: true }));
+  const d2 = document.createElement('div'); d2.className = 'ctxdiv'; menu.appendChild(d2);
+  menu.appendChild(listMenuRow('Reset to defaults', null, () => { localStorage.removeItem('cairn-list-' + kind); apply({}); }));
+  document.body.appendChild(menu);
+  const r = anchor.getBoundingClientRect(), mr = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - mr.width - 8)) + 'px';
+  menu.style.top = Math.min(r.bottom + 4, window.innerHeight - mr.height - 8) + 'px';
+  listMenuEls = [menu];
+  setTimeout(() => document.addEventListener('click', listMenuOutside, true), 0);
+  document.addEventListener('keydown', listMenuEsc, true);
+}
+document.getElementById('chatsMenuBtn').addEventListener('click', (e) => { e.stopPropagation(); openListMenu(e.currentTarget, 'chats'); });
+document.getElementById('projMenuBtn').addEventListener('click', (e) => { e.stopPropagation(); openListMenu(e.currentTarget, 'projects'); });
+refreshListMarkers();
+
+// ===== search modal =====
+function relTime(ts) {
+  if (!ts) return '';
+  const s = Date.now() / 1000 - ts;
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm';
+  if (s < 86400) return Math.round(s / 3600) + 'h';
+  if (s < 7 * 86400) return Math.round(s / 86400) + 'd';
+  if (s < 60 * 86400) return Math.round(s / (7 * 86400)) + 'w';
+  return new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+const SM = { tab: 'all', sel: 0, items: [], raw: '' };
+function smEnsure() {
+  let el = document.getElementById('searchModal');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'searchModal'; el.className = 'smodal';
+  el.innerHTML = '<div class="smodal-panel" role="dialog" aria-label="Search">' +
+    '<div class="smodal-top"><span class="smodal-ic">⌕</span><input id="smInput" type="text" placeholder="Search chats and projects…" autocomplete="off">' +
+    '<span class="smodal-hint">Next section <kbd>Tab</kbd></span></div>' +
+    '<div class="smodal-tabs"><button data-t="all" class="on">All</button><button data-t="chats">Chats</button><button data-t="projects">Projects</button></div>' +
+    '<div class="smodal-list" id="smList"></div></div>';
+  document.body.appendChild(el);
+  el.addEventListener('mousedown', (e) => { if (e.target === el) closeSearchModal(); });
+  el.querySelectorAll('.smodal-tabs button').forEach(b => b.addEventListener('click', () => { smSetTab(b.dataset.t); document.getElementById('smInput').focus(); }));
+  const input = el.querySelector('#smInput');
+  input.addEventListener('input', () => { SM.sel = 0; smRender(); });
+  input.addEventListener('keydown', (e) => {
+    const n = SM.items.length;
+    if (e.key === 'Escape') { e.preventDefault(); closeSearchModal(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { SM.sel = (SM.sel + 1) % n; smMark(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { SM.sel = (SM.sel - 1 + n) % n; smMark(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); if (SM.items[SM.sel]) smActivate(SM.items[SM.sel]); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const tabs = ['all', 'chats', 'projects'];
+      smSetTab(tabs[(tabs.indexOf(SM.tab) + (e.shiftKey ? 2 : 1)) % 3]);
+    }
+  });
+  return el;
+}
+function smSetTab(t) {
+  SM.tab = t; SM.sel = 0;
+  document.querySelectorAll('#searchModal .smodal-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  smRender();
+}
+function smBuild() {
+  const input = document.getElementById('smInput');
+  SM.raw = input.value.trim();
+  const tokens = SM.raw.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (t) => tokens.every(w => (t || '').toLowerCase().includes(w));
+  const projName = (id) => (allProjects.find(p => p.id === id) || {}).name || '';
+  const chats = SM.tab === 'projects' ? [] : allConvs.filter(c => match(c.title)).sort((a, b) => b.updated - a.updated).slice(0, SM.raw ? 30 : 10)
+    .map(c => ({ kind: 'chat', c, title: c.title, meta: [projName(c.project_id), relTime(c.updated)].filter(Boolean).join('  ') }));
+  const projs = SM.tab === 'chats' ? [] : allProjects.filter(p => match(p.name)).sort((a, b) => projectLastActivity(b) - projectLastActivity(a)).slice(0, 8)
+    .map(p => ({ kind: 'project', p, title: p.name, meta: relTime(projectLastActivity(p)) }));
+  const items = SM.raw ? projs.concat(chats) : chats.concat(projs);
+  if (SM.raw) items.push({ kind: 'ask', title: 'Ask Cairn \u201c' + SM.raw + '\u201d', meta: '' });
+  return items;
+}
+function smRender() {
+  SM.items = smBuild();
+  const list = document.getElementById('smList');
+  list.innerHTML = '';
+  if (!SM.items.length) { const e = document.createElement('div'); e.className = 'smodal-empty'; e.textContent = 'No results'; list.appendChild(e); return; }
+  SM.items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 'smrow' + (i === SM.sel ? ' sel' : '');
+    const ic = document.createElement('span'); ic.className = 'smrow-ic';
+    ic.textContent = it.kind === 'chat' ? '\u25EB' : it.kind === 'project' ? (it.p.icon || (it.p.name.trim()[0] || '?').toUpperCase()) : '\u270E';
+    const t = document.createElement('span'); t.className = 'smrow-t'; t.textContent = it.title;
+    const m = document.createElement('span'); m.className = 'smrow-m'; m.textContent = it.meta;
+    row.append(ic, t, m);
+    row.addEventListener('mousemove', () => { if (SM.sel !== i) { SM.sel = i; smMark(); } });
+    row.addEventListener('click', () => smActivate(it));
+    list.appendChild(row);
+  });
+}
+function smMark() {
+  document.querySelectorAll('#smList .smrow').forEach((r, i) => {
+    r.classList.toggle('sel', i === SM.sel);
+    if (i === SM.sel) r.scrollIntoView({ block: 'nearest' });
+  });
+}
+async function smActivate(it) {
+  const raw = SM.raw;
+  closeSearchModal();
+  if (it.kind === 'chat') loadConversation(it.c.id);
+  else if (it.kind === 'project') openProjectPage(it.p.id);
+  else {
+    await startNewChat();
+    inputBox.value = raw;
+    inputBox.dispatchEvent(new Event('input'));
+    inputBox.focus();
+  }
+}
+function openSearchModal() {
+  const el = smEnsure();
+  closeCtxMenu(); closeListMenu();
+  const input = document.getElementById('smInput');
+  input.value = '';
+  SM.tab = 'all'; SM.sel = 0;
+  el.querySelectorAll('.smodal-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'all'));
+  el.classList.add('open');
+  smRender();
+  input.focus();
+}
+function closeSearchModal() {
+  const el = document.getElementById('searchModal');
+  if (el) el.classList.remove('open');
+}
+searchBox.addEventListener('focus', () => { searchBox.blur(); openSearchModal(); });
+searchBox.closest('.nav-row').addEventListener('click', openSearchModal);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearchModal(); }
+});
+
 function dateBucket(ts) {
   if (!ts) return 'Older';
   const now = new Date(), d = new Date(ts * 1000);
@@ -3690,7 +4051,7 @@ function buildConvRow(c, opts = {}) {
   div.title = c.title;
   const titleSpan = document.createElement('span');
   titleSpan.className = 'convtitle';
-  titleSpan.textContent = (c.pinned ? '📌 ' : '') + c.title;
+  titleSpan.textContent = c.title;
   const menuBtn = document.createElement('button');
   menuBtn.className = 'convdel rowmenubtn';
   menuBtn.textContent = '⋯';
@@ -3699,7 +4060,9 @@ function buildConvRow(c, opts = {}) {
     e.stopPropagation();
     openCtxMenu(menuBtn, [
       { icon: '✎', label: 'Rename', onClick: () => renameConv(c) },
-      { icon: '📌', label: c.pinned ? 'Unpin' : 'Pin', onClick: () => togglePinConv(c) },
+      { icon: '📁', label: 'Move to Project', onClick: () => setTimeout(() => openMoveToProjectMenu(menuBtn, c), 0) },
+      { divider: true },
+      { icon: '⧉', label: 'Copy Conversation ID', onClick: () => copyConvId(c) },
       { divider: true },
       { icon: '🗑', label: 'Delete', danger: true, onClick: () => deleteConv(c) },
     ]);
@@ -3710,6 +4073,55 @@ function buildConvRow(c, opts = {}) {
   return div;
 }
 
+function copyConvId(c) {
+  const done = () => { menuToast && menuToast('Conversation ID copied'); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(c.id).then(done, () => window.prompt('Copy conversation ID:', c.id));
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = c.id; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  if (ok) done(); else window.prompt('Copy conversation ID:', c.id);
+}
+
+function menuToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(20,20,20,.92);color:#fff;padding:8px 14px;border-radius:8px;font-size:.85rem;z-index:200;';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1600);
+}
+
+function openMoveToProjectMenu(anchor, c) {
+  const items = allProjects.map((p) => ({
+    icon: p.icon || ((p.name.trim()[0] || '?').toUpperCase()),
+    label: (p.id === c.project_id ? '✓ ' : '') + p.name,
+    onClick: () => moveConvToProject(c, p.id),
+  }));
+  if (c.project_id) {
+    items.push({ divider: true });
+    items.push({ icon: '⊖', label: 'Remove from Project', onClick: () => moveConvToProject(c, null) });
+  }
+  if (!items.length) items.push({ icon: '', label: 'No projects yet', onClick: () => {} });
+  openCtxMenu(anchor, items);
+}
+
+async function moveConvToProject(c, projectId) {
+  try {
+    const r = await fetch('/api/conversations/' + c.id + '/project', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project_id: projectId }),
+    });
+    if (!r.ok) { alert('Could not move the conversation.'); return; }
+  } catch (e) { alert('Could not move the conversation.'); return; }
+  if (projectId) expandedProjects[projectId] = true;
+  await refreshConvList();
+}
+
 async function renameConv(c) {
   const newTitle = prompt('Rename conversation:', c.title);
   if (!newTitle || !newTitle.trim() || newTitle.trim() === c.title) return;
@@ -3717,16 +4129,6 @@ async function renameConv(c) {
     await fetch('/api/conversations/' + c.id + '/rename', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: newTitle.trim() }),
-    });
-  } catch (e) {}
-  await refreshConvList();
-}
-
-async function togglePinConv(c) {
-  try {
-    await fetch('/api/conversations/' + c.id + '/pin', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pinned: !c.pinned }),
     });
   } catch (e) {}
   await refreshConvList();
@@ -3746,31 +4148,23 @@ function renderConvList() {
   // row-click comment), so this is back to a plain title filter. The
   // earlier collapsed-section-hides-results bug can't recur: there's no
   // collapse state left to hide behind.
-  const filtered = allConvs.filter(c => c.title.toLowerCase().includes(filter));
+  const lp = getListPrefs('chats');
+  const cutoff = lp.range ? Date.now() / 1000 - lp.range * 86400 : 0;
+  const filtered = allConvs.filter(c => c.title.toLowerCase().includes(filter) && (!cutoff || c.updated >= cutoff));
+  const dateKey = lp.sort === 'created' ? 'created' : 'updated';
+  if (dateKey === 'created') filtered.sort((a, b) => (b.created || b.updated) - (a.created || a.updated));
   convListEl.innerHTML = '';
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'conv-group-label';
-    empty.textContent = filter ? 'No matches' : 'No conversations yet';
+    empty.textContent = filter ? 'No matches' : (cutoff ? 'No chats in this range' : 'No conversations yet');
     convListEl.appendChild(empty);
     return;
   }
-  // Pinned conversations float to a dedicated group at the top (Hermes
-  // Desktop's own PINNED section, loose inspiration) -- allConvs already
-  // arrives newest-updated-first (server.py's _list_convs), so within
-  // each group (pinned / not) the existing relative order is kept as-is.
-  const pinned = filtered.filter(c => c.pinned);
-  const rest = filtered.filter(c => !c.pinned);
-  if (pinned.length) {
-    const label = document.createElement('div');
-    label.className = 'conv-group-label';
-    label.textContent = 'Pinned';
-    convListEl.appendChild(label);
-    pinned.forEach(c => convListEl.appendChild(buildConvRow(c)));
-  }
+  const rest = filtered;
   let lastBucket = null;
   for (const c of rest) {
-    const bucket = dateBucket(c.updated);
+    const bucket = dateBucket(c[dateKey] || c.updated);
     if (bucket !== lastBucket) {
       const label = document.createElement('div');
       label.className = 'conv-group-label';
@@ -4318,39 +4712,22 @@ async function attachFilesToChat(fileList) {
     }
   }
 
-  hint.textContent = `Reading ${fileList.length} file(s)…`;
-  const result = await readAndUploadFiles(projId, fileList);
-  if (!result.ok) {
-    hint.textContent = result.note;
-    setTimeout(() => { hint.textContent = origHint; }, 5000);
+  hint.textContent = `Uploading ${fileList.length} file(s)…`;
+  const result = await readAndUploadFiles(projId, fileList, (msg) => { hint.textContent = msg; });
+  if (!result.ok || !result.written) {
+    const errMsg = result.note || 'No files could be saved.';
+    hint.textContent = 'Upload failed: ' + errMsg;
+    addMessage('Upload', 'assistant', 'Upload failed: ' + errMsg);
+    setTimeout(() => { hint.textContent = origHint; }, 12000);
     return;
   }
-  const skippedNote = result.skipped ? ` (${result.skipped} skipped)` : '';
+  const detail = result.notes && result.notes.length ? ` -- ${result.notes.join('; ')}` : '';
+  const skippedNote = result.skipped ? ` (${result.skipped} skipped${detail})` : '';
   hint.textContent = `Attached ${result.written} file(s) to the current project.${skippedNote}`;
-  setTimeout(() => { hint.textContent = origHint; }, 5000);
+  setTimeout(() => { hint.textContent = origHint; }, result.skipped ? 10000 : 5000);
 
-  // Real fix, 2026-10-08 (Devin: "please show attachments to the chat
-  // if using clippy") -- post a real, persisted chat message noting what
-  // was attached, so the transcript itself (not just a transient toast
-  // that's gone in 5s) shows the attachment happened, same as Claude.ai/
-  // ChatGPT show an attachment chip inline when you upload mid-chat.
-  //
-  // Real fix, 2026-10-12 (Devin: dragged back.png into chat, it got
-  // silently downscaled+renamed to back.jpg before upload -- see
-  // server.py's written_paths comment for the full incident -- then
-  // asked "what do you see?" and the model correctly reported it
-  // couldn't find back.png, since that's genuinely not what's on
-  // disk). This note now uses the server's own written_paths (the
-  // REAL on-disk names after any extension swap: image downscale
-  // renames, or .pdf/.docx -> .extracted.txt) instead of the
-  // client's own fileList, which only ever knew what the user
-  // originally picked, not what this server actually decided to
-  // write. Falls back to the original names only if an older server
-  // build hasn't deployed written_paths yet, so this never silently
-  // regresses to nothing.
-  const filenames = result.writtenPaths && result.writtenPaths.length
-    ? result.writtenPaths
-    : Array.from(fileList).map(f => f.name);
+  const filenames = result.writtenPaths || [];
+  if (!currentConvId || !filenames.length) return;
   try {
     const noteResp = await fetch(`/api/conversations/${currentConvId}/attachment-note`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4564,15 +4941,27 @@ inputBox.addEventListener('input', autoResizeInput);
    saved localStorage theme preference; only the user-facing text below
    changes. */
 const THEME_NAMES = {
-  'martin-dark': 'Standard Dark',
-  'martin-light': 'Standard Light',
+  'std2-dark': 'Standard Dark',
+  'std2-light': 'Standard Light',
+  'ubuntu-dark': 'Ubuntu Dark',
+  'ubuntu-light': 'Ubuntu Light',
+  'pine2-dark': 'Deep Pine Dark',
+  'pine2-light': 'Deep Pine Light',
+  'gruvbox-dark': 'Gruvbox Dark',
+  'gruvbox-light': 'Gruvbox Light',
   'slate-dark': 'Slate Dark',
   'slate-light': 'Slate Light',
-  'cypress-dark': 'Cypress Dark',
-  'cypress-light': 'Cypress Light',
+  'tokyo-dark': 'Tokyo Night Dark',
+  'tokyo-light': 'Tokyo Night Light',
 };
 
 function setTheme(id) {
+  if (id === 'cypress-dark') id = 'tokyo-dark';
+  if (id === 'cypress-light') id = 'tokyo-light';
+  if (id === 'everforest-dark' || id === 'bamboo-dark') id = 'pine-dark';
+  if (id === 'everforest-light' || id === 'bamboo-light') id = 'pine-light';
+  if (/^(martin|mono|akira|manga|catppuccin|inferno)-(dark|light)$/.test(id)) id = 'std2-' + id.split('-')[1];
+  if (/^(mgreen|pine)-(dark|light)$/.test(id)) id = 'pine2-' + id.split('-')[1];
   document.body.dataset.theme = id;
   document.querySelectorAll('.swatch').forEach(s => {
     s.classList.toggle('active', s.dataset.themeId === id);
@@ -4580,6 +4969,7 @@ function setTheme(id) {
   const desc = document.getElementById('themeDesc');
   if (desc) desc.textContent = THEME_NAMES[id] || id;
   localStorage.setItem('cairn-theme', id);
+  if (window._prefsPost && !window._prefsApplyingServer) window._prefsPost({ theme: id });
   const btn = document.getElementById('themeToggleBtn');
   // Real bug fix 2026-11-02: this only matched the exact id 'martin-light',
   // so picking a light variant from another family (Slate Light, Cypress
@@ -4617,7 +5007,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ['sidebar', 'dash'].forEach(panel => {
     const saved = localStorage.getItem(`cairn-${panel}-collapsed`);
     // 'dash' (the right-hand Live Activity/Read Claims panel) defaults
-    // collapsed on this Org/Leviathan instance (Devin's ask, 2026-10-08)
+    // collapsed on this MEG/Leviathan instance (Devin's ask, 2026-10-08)
     // unless a prior session explicitly expanded it (saved === '0').
     // 'sidebar' (left conversation list) keeps its original default-open
     // behavior, unchanged.
@@ -4656,13 +5046,54 @@ document.addEventListener('DOMContentLoaded', () => {
   // it off) defaults to off.
   const bgGridBox = document.getElementById('bgGridToggle');
   if (bgGridBox) {
-    const on = localStorage.getItem('cairn-bg-grid') !== '0';
-    bgGridBox.checked = on;
-    document.body.classList.toggle('bg-grid-on', on);
+    let style = localStorage.getItem('cairn-bg-style');
+    if (!['blank', 'dots', 'grid'].includes(style)) {
+      style = localStorage.getItem('cairn-bg-grid') === '0' ? 'blank' : 'dots';
+    }
+    const apply = (v) => {
+      document.body.classList.toggle('bg-grid-on', v !== 'blank');
+      document.body.classList.toggle('bg-dots', v === 'dots');
+    };
+    bgGridBox.value = style;
+    apply(style);
     bgGridBox.addEventListener('change', () => {
-      localStorage.setItem('cairn-bg-grid', bgGridBox.checked ? '1' : '0');
-      document.body.classList.toggle('bg-grid-on', bgGridBox.checked);
+      localStorage.setItem('cairn-bg-style', bgGridBox.value);
+      apply(bgGridBox.value);
+      window._prefsPost({ texture: bgGridBox.value });
     });
+
+    // Server-side prefs: theme/texture follow the user across devices and
+    // an admin can suggest a theme family (applied once, user can change it).
+    window._prefsPost = (patch) => {
+      fetch('/api/prefs', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).catch(() => {});
+    };
+    (async () => {
+      let sp;
+      try { const r = await fetch('/api/prefs', { credentials: 'same-origin' }); if (!r.ok) return; sp = await r.json(); }
+      catch (e) { return; }
+      const mode = document.body.dataset.theme && document.body.dataset.theme.endsWith('-light') ? 'light' : 'dark';
+      window._prefsApplyingServer = true;
+      try {
+        if (sp.suggestion) {
+          const id = sp.suggestion.family + '-' + (sp.suggestion.mode || mode);
+          setTheme(id);
+          window._prefsPost({ theme: id, ack_suggestion: sp.suggestion.ts });
+        } else if (sp.theme) {
+          setTheme(sp.theme);
+        } else {
+          const t = localStorage.getItem('cairn-theme');
+          if (t) window._prefsPost({ theme: t });
+        }
+      } finally { window._prefsApplyingServer = false; }
+      if (sp.texture) {
+        localStorage.setItem('cairn-bg-style', sp.texture);
+        bgGridBox.value = sp.texture;
+        apply(sp.texture);
+      } else if (localStorage.getItem('cairn-bg-style')) {
+        window._prefsPost({ texture: localStorage.getItem('cairn-bg-style') });
+      }
+    })();
   }
 });
 
@@ -5320,7 +5751,7 @@ setInterval(() => {
       <div class="sx-panel" id="sx-appearance">
         <h2>Appearance</h2><div class="sx-sub">These settings stay in this browser.</div>
         <div class="sx-card">
-          <div class="sx-row"><div><div class="l">Background grid texture</div><div class="d">A faint grid over the background, instead of flat color.</div></div><input type="checkbox" id="bgGridToggle"></div>
+          <div class="sx-row"><div><div class="l">Background texture</div><div class="d">A faint pattern over the background, instead of flat color.</div></div><select id="bgGridToggle"><option value="blank">Blank</option><option value="dots">Dots</option><option value="grid">Grid</option></select></div>
           <div class="sx-row"><div><div class="l">Center content</div><div class="d">Center settings pages in the window. Off uses the full width.</div></div><input type="checkbox" id="sxCenterToggle"></div>
         </div>
         <div class="sx-card">
@@ -5335,7 +5766,7 @@ setInterval(() => {
         <div class="sx-note" style="margin:-10px 0 14px" id="sxChangelogVersion"></div>
         <div class="sx-about">
           <div class="sx-about-label">What is Jabber?</div>
-          <div style="white-space:pre-wrap">Jabber is Org's own framework for running local AI models through a web interface. It connects to models hosted on our own Leviathan server instead of a public AI service, so conversations stay on our own hardware and are never sent out to a third party. For some users, it can also connect to Sage, Wrike, and company files to help answer specific work questions.</div>
+          <div style="white-space:pre-wrap">Jabber is MEG's own framework for running local AI models through a web interface. It connects to models hosted on our own Leviathan server instead of a public AI service, so conversations stay on our own hardware and are never sent out to a third party. For some users, it can also connect to Sage, Wrike, and company files to help answer specific work questions.</div>
         </div>
         <div class="sx-lbl" style="margin-top:6px">Recent changes</div>
         <div id="sxChangelogBody"><div class="sx-note">Loading...</div></div>
@@ -5484,7 +5915,14 @@ setInterval(() => {
   }
 
   // ---- appearance
-  const FAMILIES = [{ label: 'Standard', dark: 'martin-dark', light: 'martin-light' }, { label: 'Slate', dark: 'slate-dark', light: 'slate-light' }, { label: 'Cypress', dark: 'cypress-dark', light: 'cypress-light' }];
+  const FAMILIES = [
+    { label: 'Standard', dark: 'std2-dark', light: 'std2-light' },
+    { label: 'Deep Pine', dark: 'pine2-dark', light: 'pine2-light' },
+    { label: 'Gruvbox', dark: 'gruvbox-dark', light: 'gruvbox-light' },
+    { label: 'Slate', dark: 'slate-dark', light: 'slate-light' },
+    { label: 'Tokyo Night', dark: 'tokyo-dark', light: 'tokyo-light' },
+    { label: 'Ubuntu', dark: 'ubuntu-dark', light: 'ubuntu-light' },
+  ];
   const cur = () => document.body.dataset.theme || 'slate-dark';
   const mode = () => (cur().endsWith('-light') ? 'light' : 'dark');
   function drawThemes() {
@@ -5554,7 +5992,7 @@ setInterval(() => {
   // the real conversation-file mtime already in /api/admin/overview) --
   // Jabber has no live WebSocket/session registry per user, so this is
   // recency, not a true "tab open right now" signal; said plainly below.
-  let ov = null, pp = {}, sel = null, ptab = 'people';
+  let ov = null, pp = {}, pt = { users: {}, counts: {} }, sel = null, ptab = 'people';
   // Column sort for the People table only (Devin, 2026-11-04): Connected,
   // Person, Last active. Groups stays unsorted -- it's a multi-chip cell,
   // not a single comparable value. Default dir per column picked so a
@@ -5601,7 +6039,7 @@ setInterval(() => {
   }
   async function loadPeople() {
     if (!me.is_admin) return;
-    try { [ov, pp] = await Promise.all([get('/api/admin/overview'), get('/api/admin/people').then((r) => r.people)]); } catch (e) { $('sxPeopleBody').innerHTML = '<div class="sx-err">Could not load people.</div>'; return; }
+    try { [ov, pp, pt] = await Promise.all([get('/api/admin/overview'), get('/api/admin/people').then((r) => r.people), get('/api/admin/themes').catch(() => ({ users: {}, counts: {} }))]); } catch (e) { $('sxPeopleBody').innerHTML = '<div class="sx-err">Could not load people.</div>'; return; }
     drawPeople();
   }
   async function peopleGroupMutate(action, body) {
@@ -5613,7 +6051,10 @@ setInterval(() => {
     const lbl = Object.fromEntries(ov.connections.map((c) => [c.id, c.label]));
     let h = '';
     if (ptab === 'people') {
-      h = '<table class="sx-table"><thead><tr>' +
+      const tc = Object.entries(pt.counts || {}).sort((a, b) => b[1] - a[1]);
+      h = '<div class="sx-note" style="margin:0 0 10px">Themes in use (' + Object.keys(pt.users || {}).filter((k) => pt.users[k].theme).length + ' of ' + ov.users.length + ' people reported so far): ' +
+        (tc.map(([id, n]) => esc(THEME_NAMES[id] || id) + ' ' + n).join(' &middot; ') || 'none yet') + '</div>';
+      h += '<table class="sx-table"><thead><tr>' +
         '<th class="pp-sortable" data-sort="connected">Connected' + psortArrow('connected') + '</th>' +
         '<th class="pp-sortable" data-sort="person">Person' + psortArrow('person') + '</th>' +
         '<th>Groups</th>' +
@@ -5646,6 +6087,14 @@ setInterval(() => {
           ? '<span class="sx-em">admin_allowlist.json is missing or unreadable on the server -- fix that file directly before granting/revoking admin access.</span>'
           : '<span class="sx-chip tog' + (isAdmin(u.ns) ? ' on' : '') + '" id="ppAdminToggle" data-ns="' + esc(u.ns) + '" title="' + (isAdmin(u.ns) ? 'Click to revoke admin access' : 'Click to grant admin access') + '">' + (isAdmin(u.ns) ? 'Admin \u2713 (click to revoke)' : 'Grant admin access') + '</span>') +
         '</div>';
+      const tu = (pt.users || {})[u.ns] || {};
+      dh += '<div class="sx-lbl">Theme</div><div class="sx-em">Now: ' + esc(tu.theme ? (THEME_NAMES[tu.theme] || tu.theme) : 'not reported yet') +
+        (tu.texture ? ' &middot; texture: ' + esc(tu.texture) : '') +
+        (tu.suggestion_pending ? ' &middot; suggestion pending (' + esc(tu.suggestion) + ')' : '') + '</div>' +
+        '<div style="margin:6px 0"><select class="sx-input" id="ppThemeSel" data-ns="' + esc(u.ns) + '">' +
+        FAMILIES.map((f) => '<option value="' + esc(f.dark.replace(/-dark$/, '')) + '">' + esc(f.label) + '</option>').join('') +
+        '</select> <select class="sx-input" id="ppModeSel"><option value="">Keep their dark/light</option><option value="dark">Dark</option><option value="light">Light</option></select> <span class="sx-btn" id="ppThemeSuggest">Suggest theme</span>' +
+        (tu.suggestion_pending ? ' <span class="sx-btn" id="ppThemeClear">Cancel suggestion</span>' : '') + '</div>';
       dh += '<div class="sx-lbl">Access (click a group to apply or remove)</div><div id="ppGroupChips">' +
         ov.groups.map((g) => {
           const s = groupState(u, g);
@@ -5686,6 +6135,14 @@ setInterval(() => {
   }
   $('ppDrawerClose').addEventListener('click', () => { sel = null; drawPeople(); });
   $('sx-people').addEventListener('click', async (e) => {
+    const sug = e.target.closest && e.target.closest('#ppThemeSuggest, #ppThemeClear');
+    if (sug) {
+      const selEl = $('ppThemeSel');
+      const fam = sug.id === 'ppThemeClear' ? null : selEl.value;
+      try { await post('/api/admin/suggest-theme', { ns: selEl.dataset.ns, family: fam, mode: fam ? ($('ppModeSel').value || null) : null }); pt = await get('/api/admin/themes'); drawPeople(); }
+      catch (err) { alert('Theme suggestion failed: ' + err.message); }
+      return;
+    }
     const tb = e.target.closest('.sx-tab[data-t]');
     if (tb) { ptab = tb.dataset.t; document.querySelectorAll('#sx-people .sx-tab').forEach((b) => b.classList.toggle('on', b === tb)); drawPeople(); return; }
     const sortTh = e.target.closest('th[data-sort]');
